@@ -2,6 +2,7 @@ import AppKit
 import LimitGaugeCore
 
 /// One shared 0–100% track. Overlaid fills are independent quotas, never added together.
+/// A reading with an empty name is the row's only quota and borrows the row title.
 @MainActor
 enum CompactUsageRow {
     struct Reading {
@@ -19,13 +20,15 @@ enum CompactUsageRow {
         var layers: [OverlayUsageBar.Layer] = []
         var details = ["\(title) weekly usage"]
         for reading in readings {
+            let name = reading.name.isEmpty ? title : reading.name
             let state = reading.limit.map { thresholds.state(of: $0, at: now) }
             let percent = state == .reset ? nil : reading.limit?.percent
             let color: NSColor = state == .past ? .systemRed : reading.color
             let dot = NSTextField(labelWithString: "●")
             dot.font = .systemFont(ofSize: 9)
             dot.textColor = color
-            let value = NSTextField(labelWithString: "\(reading.name) \(percent.map { "\($0)%" } ?? "–")")
+            let percentText = percent.map { "\($0)%" } ?? "–"
+            let value = NSTextField(labelWithString: reading.name.isEmpty ? percentText : "\(reading.name) \(percentText)")
             value.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
             value.textColor = state == .past ? .systemRed : .labelColor
             if state != .reset, let limit = reading.limit,
@@ -41,7 +44,7 @@ enum CompactUsageRow {
                 ]))
                 value.attributedStringValue = text
                 value.widthAnchor.constraint(equalToConstant: ceil(text.size().width) + 4).isActive = true
-                details.append("\(reading.name) budget: \(pacing)")
+                details.append("\(name) budget: \(pacing)")
             }
             let entry = NSStackView(views: [dot, value])
             entry.orientation = .horizontal
@@ -54,7 +57,7 @@ enum CompactUsageRow {
             } else {
                 detail = "Unavailable in the latest reading"
             }
-            details.append("\(reading.name): \(detail)")
+            details.append("\(name): \(detail)")
         }
         details.append("Used % / estimated daily budget %. Under 24 hours, the second number is quota left until reset. Daily pacing uses 24-hour days; quotas are independent, not additive.")
         if let snapshot = service.snapshot { details.append("Updated \(ResetText.ago(snapshot.fetchedAt, now: now))") }

@@ -49,7 +49,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         load()
         window?.center()
         window?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        // Opened from the status menu by keyboard, this agent app has no activation grant, so
+        // the cooperative `activate()` is refused and the window lands behind the front app.
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Settings changed from the menu (Tab flips the view) while this window is showing.
+    func reloadIfVisible() {
+        if window?.isVisible == true { load() }
     }
 
     private func makeWindow() -> NSWindow {

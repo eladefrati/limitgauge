@@ -21,17 +21,43 @@ struct KeyboardShortcut: Codable, Equatable {
         return text + keyLabel
     }
 
+    /// Modifier flags for an `NSMenuItem` key equivalent carrying this chord.
+    var menuModifiers: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers & UInt32(cmdKey) != 0 { flags.insert(.command) }
+        if modifiers & UInt32(controlKey) != 0 { flags.insert(.control) }
+        if modifiers & UInt32(optionKey) != 0 { flags.insert(.option) }
+        if modifiers & UInt32(shiftKey) != 0 { flags.insert(.shift) }
+        return flags
+    }
+
+    /// The `NSMenuItem.keyEquivalent` string for this chord, so the open menu itself can
+    /// react to it. Shift lives in `menuModifiers`, hence the lowercase letter.
+    var menuKeyEquivalent: String {
+        if let scalar = Self.functionKeys[UInt16(keyCode)] { return String(Character(scalar)) }
+        return keyLabel.lowercased()
+    }
+
+    private static let specialLabels: [UInt16: String] = [36: "Return", 48: "Tab", 49: "Space", 51: "Delete", 53: "Esc",
+        115: "Home", 119: "End", 116: "Page Up", 121: "Page Down", 117: "⌦",
+        123: "←", 124: "→", 125: "↓", 126: "↑",
+        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7",
+        100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12", 105: "F13",
+        107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20"]
+
+    /// Key equivalents for the keys in `specialLabels` (AppKit's NS*FunctionKey code points).
+    private static let functionKeys: [UInt16: Unicode.Scalar] = [36: "\r", 48: "\t", 49: " ", 51: "\u{8}", 53: "\u{1B}",
+        115: "\u{F729}", 119: "\u{F72B}", 116: "\u{F72C}", 121: "\u{F72D}", 117: "\u{F728}",
+        123: "\u{F702}", 124: "\u{F703}", 125: "\u{F701}", 126: "\u{F700}",
+        122: "\u{F704}", 120: "\u{F705}", 99: "\u{F706}", 118: "\u{F707}", 96: "\u{F708}", 97: "\u{F709}", 98: "\u{F70A}",
+        100: "\u{F70B}", 101: "\u{F70C}", 109: "\u{F70D}", 103: "\u{F70E}", 111: "\u{F70F}", 105: "\u{F710}",
+        107: "\u{F711}", 113: "\u{F712}", 106: "\u{F713}", 64: "\u{F714}", 79: "\u{F715}", 80: "\u{F716}", 90: "\u{F717}"]
+
     init?(event: NSEvent) {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         // Plain typing keys should never become global shortcuts.
         guard !flags.intersection([.command, .control, .option]).isEmpty else { return nil }
-        let special: [UInt16: String] = [36: "Return", 48: "Tab", 49: "Space", 51: "Delete", 53: "Esc",
-            115: "Home", 119: "End", 116: "Page Up", 121: "Page Down", 117: "⌦",
-            123: "←", 124: "→", 125: "↓", 126: "↑",
-            122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7",
-            100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12", 105: "F13",
-            107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20"]
-        guard let label = special[event.keyCode] ?? event.charactersIgnoringModifiers?.uppercased(),
+        guard let label = Self.specialLabels[event.keyCode] ?? event.charactersIgnoringModifiers?.uppercased(),
               !label.isEmpty else { return nil }
         keyCode = UInt32(event.keyCode)
         keyLabel = label
@@ -46,16 +72,19 @@ struct KeyboardShortcut: Codable, Equatable {
 
 /// Registers only the chosen chord, without a global keyboard monitor or Accessibility access.
 /// AppDelegate owns this for the app lifetime and stops it before termination.
+///
+/// While the status menu is open the chord is released (see `setMenuTracking`) and the menu
+/// closes itself through an ordinary key equivalent instead. Peeking the chord out of NSMenu's
+/// tracking loop and cancelling tracking from outside it left the menu unable to match any
+/// key equivalent (Settings… ⌘,) for the rest of the process.
 @MainActor
 final class GlobalShortcut {
     private var handler: EventHandlerRef?
     private var hotKey: EventHotKeyRef?
-    private var active: KeyboardShortcut?
+    private(set) var active: KeyboardShortcut?
     private var registrationID: UInt32 = 0
     private var keyIsDown = false
     private var isMenuTracking = false
-    private var menuObserver: CFRunLoopObserver?
-    private var localMonitor: Any?
     private let onPress: @MainActor () -> Void
     private(set) var problem: String?
     private static let signature: OSType = 0x4C474155 // LGAU
@@ -129,71 +158,17 @@ final class GlobalShortcut {
         return nil
     }
 
-    /// Carbon reserves the chord even while NSMenu suppresses hotkey delivery. Temporarily
-    /// release it and handle only that chord locally until our status menu closes.
+    /// Carbon reserves the chord even while NSMenu suppresses hotkey delivery. Release it while
+    /// our status menu is open so the chord reaches the menu as a plain key event.
     func setMenuTracking(_ tracking: Bool) {
         guard tracking != isMenuTracking else { return }
         isMenuTracking = tracking
         keyIsDown = false
         if tracking {
             unregisterHotKey()
-            startMenuMonitor()
-        } else {
-            stopMenuMonitor()
-            if let active { _ = apply(active) }
+        } else if let active {
+            _ = apply(active)
         }
-    }
-
-    private func matchesMenuEvent(_ event: NSEvent) -> Bool {
-        guard event.type == .keyDown || event.type == .keyUp,
-              isMenuTracking, let active, UInt32(event.keyCode) == active.keyCode else { return false }
-        if event.type == .keyUp { return keyIsDown }
-        guard event.type == .keyDown, let chord = KeyboardShortcut(event: event) else { return false }
-        return chord.modifiers == active.modifiers
-    }
-
-    /// Returns whether the event belongs to the menu shortcut. Toggle on release so holding
-    /// the chord never repeatedly opens/closes the menu, even across registration changes.
-    func handleMenuEvent(_ event: NSEvent) -> Bool {
-        guard matchesMenuEvent(event) else { return false }
-        if event.type == .keyDown {
-            if !event.isARepeat { keyIsDown = true }
-        } else {
-            keyIsDown = false
-            onPress()
-        }
-        return true
-    }
-
-    private func startMenuMonitor() {
-        // Menu tracking consumes ordinary keys before AppKit's local monitor sees them.
-        // Inspect only the queue head: searching for keys past mouse events stalls tracking.
-        menuObserver = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeSources.rawValue, true, 0) { [weak self] _, _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                while self.isMenuTracking,
-                      let event = NSApp.nextEvent(matching: .any, until: nil, inMode: .eventTracking, dequeue: false),
-                      self.matchesMenuEvent(event),
-                      let dequeued = NSApp.nextEvent(matching: .any, until: nil, inMode: .eventTracking, dequeue: true) {
-                    _ = self.handleMenuEvent(dequeued)
-                }
-            }
-        }
-        if let menuObserver {
-            CFRunLoopAddObserver(CFRunLoopGetMain(), menuObserver, CFRunLoopMode(RunLoop.Mode.eventTracking.rawValue as CFString))
-        }
-        // Function keys can instead reach NSApplication.sendEvent; cover that path too.
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-            let consumed = MainActor.assumeIsolated { self?.handleMenuEvent(event) ?? false }
-            return consumed ? nil : event
-        }
-    }
-
-    private func stopMenuMonitor() {
-        if let menuObserver { CFRunLoopObserverInvalidate(menuObserver) }
-        menuObserver = nil
-        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
-        localMonitor = nil
     }
 
     private func unregisterHotKey() {
@@ -216,7 +191,6 @@ final class GlobalShortcut {
 
     func stop() {
         suspend()
-        stopMenuMonitor()
         isMenuTracking = false
         if let handler { RemoveEventHandler(handler) }
         handler = nil

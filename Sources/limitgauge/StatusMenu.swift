@@ -10,6 +10,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let warningDot = WarningDotView()
     private let openSettings: () -> Void
     var onTrackingChange: ((Bool) -> Void)?
+    var onViewModeChange: (() -> Void)?
     private var isOpen = false
     private var redrawAtPastReset: Timer?
     private var wakeObserver: NSObjectProtocol?
@@ -19,6 +20,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     // shifted out of the icon column.
     private let footerSeparator = NSMenuItem.separator()
     private let refreshItem = NSMenuItem()
+    private let viewToggleItem = NSMenuItem()
+    // Invisible last row whose key equivalent mirrors the global shortcut, so pressing the
+    // chord while the menu is open closes it the way any menu key equivalent would.
+    private let shortcutCloseItem = NSMenuItem()
 
     init(service: UsageService, codexService: UsageService, openSettings: @escaping () -> Void) {
         self.service = service
@@ -63,6 +68,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         isOpen = true
         onTrackingChange?(true)
+        let shortcut = Settings.keyboardShortcut
+        shortcutCloseItem.keyEquivalent = shortcut?.menuKeyEquivalent ?? ""
+        shortcutCloseItem.keyEquivalentModifierMask = shortcut?.menuModifiers ?? []
         rebuild()
         // Cached rows are already on screen; a stale snapshot refreshes behind them (ADR-0002).
         service.refresh(.menuOpen)
@@ -75,15 +83,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func addFooter() {
+        viewToggleItem.target = self
+        viewToggleItem.action = #selector(flipViewMode)
+        viewToggleItem.keyEquivalent = "\t"
+        viewToggleItem.keyEquivalentModifierMask = []
         let settings = NSMenuItem(title: "Settings\u{2026}", action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
         let quit = NSMenuItem(title: "Quit limitgauge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        [footerSeparator, refreshItem, .separator(), settings, quit].forEach(menu.addItem)
+        shortcutCloseItem.target = self
+        shortcutCloseItem.action = #selector(closeFromShortcut)
+        shortcutCloseItem.view = NSView(frame: .zero)
+        [footerSeparator, refreshItem, viewToggleItem, .separator(), settings, quit, shortcutCloseItem].forEach(menu.addItem)
     }
 
     private func rebuild() {
         let now = Date()
         replaceContent(with: contentItems(now: now))
+        viewToggleItem.title = Settings.compactView ? "Detailed view" : "Compact view"
 
         refreshItem.view = MenuRows.action("Refresh", enabled: !service.isRefreshing && !codexService.isRefreshing) { [weak self] in
             self?.service.refresh(.refreshRow)
@@ -179,6 +195,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         return items
     }
 
+    /// Three weekly bars, one per quota: Claude across all models, Fable alone, Codex.
     private func compactItems(now: Date) -> [NSMenuItem] {
         let aggregate = service.snapshot?.limit(.weeklyAll)
         let fable = service.snapshot?.limits.first {
@@ -186,12 +203,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         return [
             CompactUsageRow.item(title: "Claude", readings: [
-                .init(name: "All", limit: aggregate, color: Settings.claudeColor.color),
-                .init(name: "Fable", limit: fable, color: Settings.fableColor.color)
+                .init(name: "", limit: aggregate, color: Settings.claudeColor.color)
+            ], thresholds: Settings.thresholds, service: service, now: now),
+            CompactUsageRow.item(title: "Fable", readings: [
+                .init(name: "", limit: fable, color: Settings.fableColor.color)
             ], thresholds: Settings.thresholds, service: service, now: now),
             CompactUsageRow.item(title: "Codex", readings: [
-                .init(name: "Weekly", limit: codexService.snapshot?.codexWeeklyLimit,
-                      color: Settings.codexColor.color)
+                .init(name: "", limit: codexService.snapshot?.codexWeeklyLimit, color: Settings.codexColor.color)
             ], thresholds: Settings.codexThresholds, service: codexService, now: now)
         ]
     }
@@ -205,6 +223,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func showSettings() {
         openSettings()
     }
+
+    /// Tab while the menu is open. Performing an item always closes the menu, so reopen it
+    /// once tracking has ended to show the other layout right away.
+    @objc private func flipViewMode() {
+        Settings.compactView.toggle()
+        onViewModeChange?()
+        DispatchQueue.main.async { [weak self] in self?.item.button?.performClick(nil) }
+    }
+
+    /// The menu has already closed itself by the time this runs; nothing else to do.
+    @objc private func closeFromShortcut() {}
 
     private func updateIcon() {
         item.button?.image = StatusIcon.image(for: Settings.icon)
