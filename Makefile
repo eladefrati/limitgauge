@@ -5,6 +5,8 @@ BUILD         := build
 BIN           := .build/$(CONFIG)/$(APP)
 APPDIR        := $(BUILD)/$(APP).app
 ICON          := $(BUILD)/AppIcon.icns
+# Read when make starts, before any recipe writes to the tree.
+COMMIT        := $(shell /bin/sh tools/build-commit.sh)
 # First Apple Development identity in the keychain; override with SIGN_IDENTITY=... if needed.
 SIGN_IDENTITY ?= $(shell security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $$2; exit}')
 
@@ -27,6 +29,9 @@ app: build $(ICON)
 	mkdir -p $(APPDIR)/Contents/MacOS $(APPDIR)/Contents/Resources
 	cp $(BIN) $(APPDIR)/Contents/MacOS/$(APP)
 	cp Resources/Info.plist $(APPDIR)/Contents/Info.plist
+	@if [ -n "$(COMMIT)" ]; then \
+	  plutil -insert LimitgaugeCommit -string "$(COMMIT)" $(APPDIR)/Contents/Info.plist; \
+	fi
 	cp $(ICON) $(APPDIR)/Contents/Resources/AppIcon.icns
 	@if [ -n "$(SIGN_IDENTITY)" ]; then \
 	  codesign --force --options runtime --sign "$(SIGN_IDENTITY)" $(APPDIR); \
