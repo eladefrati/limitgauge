@@ -1,6 +1,6 @@
 ---
 title: "ADR-0003: SwiftPM executable, Makefile bundle, Apple Development signing"
-status: Accepted; the Keychain grant reasoning no longer applies since ADR-0004
+status: Accepted; the Keychain grant reasoning no longer applies since ADR-0004; item 5 superseded by ADR-0006
 date: 2026-10-18
 ---
 
@@ -9,7 +9,8 @@ date: 2026-10-18
 **Status:** Accepted. The Keychain grant in Context and Consequences no longer applies: since
 [ADR-0004](0004-read-credentials-through-security-cli.md) the item is read through
 `/usr/bin/security`, whose access does not depend on limitgauge's signature. A stable
-signature still keeps notification permission and launch at login across rebuilds.
+signature still keeps notification permission and launch at login across rebuilds. Item 5 is
+superseded by [ADR-0006](0006-app-versions.md).
 
 ## Context
 
@@ -30,8 +31,8 @@ back on every rebuild.
    selected by a `SIGN_IDENTITY` make variable. Falls back to ad-hoc signing with a printed
    warning when none is found.
 4. **No sandbox, no restricted entitlements**, so no provisioning profile is needed.
-5. **Version strings** are `YYYY.MM.DD.N` in `Info.plist`, bumped and tagged before an
-   install when code changed since the last tag.
+5. *Superseded by [ADR-0006](0006-app-versions.md).* **Version strings** are `YYYY.MM.DD.N`
+   in `Info.plist`, bumped and tagged before an install when code changed since the last tag.
 
 ## Consequences
 
