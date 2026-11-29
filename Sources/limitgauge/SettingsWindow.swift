@@ -87,7 +87,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         launch.action = #selector(launchChanged)
 
         let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        let version = NSTextField(labelWithString: "limitgauge \(shortVersion ?? "dev")")
+        let commit = Bundle.main.object(forInfoDictionaryKey: VersionLabel.commitKey) as? String
+        let version = NSTextField(labelWithString: VersionLabel.text(version: shortVersion, commit: commit))
         version.font = .systemFont(ofSize: 11)
         version.textColor = .tertiaryLabelColor
         version.alignment = .right
