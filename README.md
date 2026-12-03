@@ -46,6 +46,9 @@ limitgauge has no prebuilt download. Build it from source:
 from Applications. It runs in the menu bar and has no Dock icon. On first launch, macOS asks
 whether limitgauge can send notifications.
 
+`make install` doesn't restart a running limitgauge. After an upgrade, quit it from its menu
+and open it again.
+
 If your keychain has an Apple Development certificate, `make install` signs with the first
 one it finds. To use a different one, run `make install SIGN_IDENTITY="<certificate name>"`.
 Without a certificate, `make install` signs the build ad hoc, and macOS can reset the
@@ -140,7 +143,7 @@ shows a message instead of a fabricated usage value. Raw responses and helper st
 not logged or cached.
 
 See the [official app-server documentation](https://learn.chatgpt.com/docs/app-server) and
-[ADR-0006](docs/adr/0006-codex-usage.md).
+[ADR-0007](docs/adr/0007-codex-usage.md).
 
 ## What limitgauge stores
 
@@ -170,10 +173,8 @@ new build from `build/limitgauge.app`.
 Run limitgauge only from its app bundle. `swift run` and `.build/release/limitgauge` crash at
 launch, because Notification Center needs the bundle's identifier.
 
-The [proposal](docs/proposal.md) is the original design, kept as written. The
-[ADRs](docs/adr/) record the decisions since, and
-[changes since the proposal](docs/changes-since-proposal.md) lists where limitgauge differs
-from the proposal.
+The [PRD](docs/PRD.md) describes what limitgauge is for and how it behaves. The
+[ADRs](docs/adr/) record the decisions behind it.
 
 ## License
 

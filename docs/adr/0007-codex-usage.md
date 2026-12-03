@@ -1,10 +1,10 @@
 ---
-title: "ADR-0006: Read Codex limits through its local app server"
+title: "ADR-0007: Read Codex limits through its local app server"
 status: Implemented locally; human acceptance pending
 date: 2026-10-23
 ---
 
-# ADR-0006: Codex usage through the existing sign-in
+# ADR-0007: Codex usage through the existing sign-in
 
 ## Context
 

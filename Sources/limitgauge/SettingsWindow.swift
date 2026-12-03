@@ -92,9 +92,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         scopedLabel.font = .systemFont(ofSize: 13)
         self.grid = grid
 
-        for (field, selector) in [(sessionField, #selector(thresholdChanged)), (weekField, #selector(thresholdChanged)), (scopedField, #selector(thresholdChanged)), (codexField, #selector(thresholdChanged))] {
+        for field in [sessionField, weekField, scopedField, codexField] {
             field.target = self
-            field.action = selector
+            field.action = #selector(thresholdChanged)
         }
         notifications.target = self
         notifications.action = #selector(notificationsChanged)
@@ -120,7 +120,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         launch.action = #selector(launchChanged)
 
         let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        let version = NSTextField(labelWithString: "limitgauge \(shortVersion ?? "dev")")
+        let commit = Bundle.main.object(forInfoDictionaryKey: VersionLabel.commitKey) as? String
+        let version = NSTextField(labelWithString: VersionLabel.text(version: shortVersion, commit: commit))
         version.font = .systemFont(ofSize: 11)
         version.textColor = .tertiaryLabelColor
         version.alignment = .right

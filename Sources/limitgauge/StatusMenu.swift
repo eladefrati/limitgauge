@@ -89,7 +89,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         viewToggleItem.keyEquivalentModifierMask = []
         let settings = NSMenuItem(title: "Settings\u{2026}", action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
-        let quit = NSMenuItem(title: "Quit limitgauge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        // Not terminate(_:) directly: macOS 26 gives items with that action an icon of its own.
+        let quit = NSMenuItem(title: "Quit limitgauge", action: #selector(self.quit), keyEquivalent: "q")
+        quit.target = self
         shortcutCloseItem.target = self
         shortcutCloseItem.action = #selector(closeFromShortcut)
         shortcutCloseItem.view = NSView(frame: .zero)
@@ -162,7 +164,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
                 }
                 extras.append(MenuRows.keyValue("Usage credits", value))
             }
-            if let resets = snapshot.limitResets {
+            if let resets = snapshot.limitResets, resets.ineligibleReason == nil {
                 let value = resets.grants.isEmpty ? "No resets right now" : resets.grants.joined(separator: ", ")
                 extras.append(MenuRows.keyValue("Limit resets", value))
             }
@@ -234,6 +236,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     /// The menu has already closed itself by the time this runs; nothing else to do.
     @objc private func closeFromShortcut() {}
+
+    @objc private func quit() {
+        NSApp.terminate(nil)
+    }
 
     private func updateIcon() {
         item.button?.image = StatusIcon.image(for: Settings.icon)

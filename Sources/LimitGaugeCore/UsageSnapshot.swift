@@ -36,12 +36,8 @@ public struct RateLimit: Equatable, Sendable, Codable {
     /// Row title as shown on the Usage page.
     public var title: String {
         if let displayTitle { return displayTitle }
-        switch kind {
-        case .session: return Kind.session.title
-        case .weeklyAll: return "This week"
-        case .weeklyScoped: return scopeName.map { "\($0) this week" } ?? "Scoped this week"
-        case .other(let raw): return raw
-        }
+        if kind == .weeklyScoped, let scopeName { return "\(scopeName) this week" }
+        return kind.title
     }
 }
 
@@ -75,24 +71,24 @@ public struct UsageCredits: Equatable, Sendable, Codable {
     public var used: Decimal
     public var currency: String
     public var balance: Decimal?
-    public var extraUsageEnabled: Bool
 
-    public init(used: Decimal, currency: String, balance: Decimal?, extraUsageEnabled: Bool) {
+    public init(used: Decimal, currency: String, balance: Decimal?) {
         self.used = used
         self.currency = currency
         self.balance = balance
-        self.extraUsageEnabled = extraUsageEnabled
     }
 }
 
 /// The "Limit resets" section. Grants are kept as opaque labels until their shape is known.
 public struct LimitResets: Equatable, Sendable, Codable {
-    public var eligible: Bool
     public var grants: [String]
+    /// Set when the endpoint withholds the grants from this client ("surface": it serves them
+    /// only to Claude Code itself), so an empty `grants` does not mean the account has none.
+    public var ineligibleReason: String?
 
-    public init(eligible: Bool, grants: [String]) {
-        self.eligible = eligible
+    public init(grants: [String], ineligibleReason: String? = nil) {
         self.grants = grants
+        self.ineligibleReason = ineligibleReason
     }
 }
 
@@ -191,7 +187,7 @@ public enum UsageDecoding {
     }
 
     /// Decodes a usage response. Throws only when `limits[]` is missing or unreadable.
-    public static func snapshot(from data: Data, fetchedAt: Date = Date()) throws -> UsageSnapshot {
+    public static func snapshot(from data: Data, fetchedAt: Date = Date()) throws(Error) -> UsageSnapshot {
         let raw: UsageResponse
         do {
             raw = try JSONDecoder().decode(UsageResponse.self, from: data)
@@ -229,16 +225,11 @@ public enum UsageDecoding {
 
         let credits = raw.spend?.value.flatMap { s -> UsageCredits? in
             guard let used = s.used else { return nil }
-            return UsageCredits(
-                used: used.decimal,
-                currency: used.currency ?? "USD",
-                balance: s.balance?.decimal,
-                extraUsageEnabled: raw.extra_usage?.value?.is_enabled ?? false
-            )
+            return UsageCredits(used: used.decimal, currency: used.currency ?? "USD", balance: s.balance?.decimal)
         }
 
         let resets = raw.cedar_ember?.value.map { c in
-            LimitResets(eligible: c.eligible ?? false, grants: (c.grants ?? []).map(\.label))
+            LimitResets(grants: (c.grants ?? []).map(\.label), ineligibleReason: c.ineligible_reason)
         }
 
         let breakdown = raw.seven_day_breakdown?.value?.rows.map { rows in
@@ -253,7 +244,7 @@ public enum UsageDecoding {
                              unreadableLimitKinds: unreadable.isEmpty ? nil : unreadable, fetchedAt: fetchedAt)
     }
 
-    public static func plan(from data: Data) throws -> Plan {
+    public static func plan(from data: Data) throws(Error) -> Plan {
         let raw: ProfileResponse
         do {
             raw = try JSONDecoder().decode(ProfileResponse.self, from: data)
@@ -276,7 +267,6 @@ struct UsageResponse: Decodable {
     var limits: Lenient<[LenientRawLimit]>?
     var iguana_necktie: Lenient<RawDollarWindow>?
     var spend: Lenient<RawSpend>?
-    var extra_usage: Lenient<RawExtraUsage>?
     var cedar_ember: Lenient<RawResets>?
     var seven_day_breakdown: Lenient<RawBreakdown>?
 }
@@ -363,10 +353,6 @@ struct RawSpend: Decodable {
     var balance: RawMoney?
 }
 
-struct RawExtraUsage: Decodable {
-    var is_enabled: Bool?
-}
-
 struct RawResets: Decodable {
     struct Grant: Decodable {
         var id: String?
@@ -374,7 +360,7 @@ struct RawResets: Decodable {
             id ?? "grant"
         }
     }
-    var eligible: Bool?
+    var ineligible_reason: String?
     var grants: [Grant]?
 }
 
