@@ -14,6 +14,9 @@ It reads the data from the account usage endpoint that Claude Code uses, authent
 with the token Claude Code keeps in the login Keychain. It never writes credentials, never
 scans local logs, and never touches browser cookies.
 
+It can also show the limits of a Codex subscription, read through the Codex CLI. Codex is
+off until turned on in Settings (ADR-0008).
+
 The menu bar shows an icon only. The numbers live in the dropdown and are fetched when the
 menu opens. A slow background poll exists for one purpose: a notification before a limit is
 hit.
@@ -35,7 +38,6 @@ hit.
 - Cost estimates from local Claude Code logs. The endpoint has no token counts and no
   API-price figures; estimating them means scanning session logs, which this app does not do.
 - Browser cookie import. If the Keychain token is not available, the app says so.
-- Other providers in the first version.
 - A prebuilt download. limitgauge is built from source: no notarization, no auto-update.
 - Identifying as Claude Code to the endpoint. The limit resets it serves only to Claude Code
   stay hidden.
@@ -71,6 +73,14 @@ dropped, with a log line naming its kind and the failing fields. The endpoint is
 undocumented; only a missing or wholly unreadable `limits[]`, or invalid JSON, is an error
 (ADR-0001). A `session` element is skipped: the five-hour session limit is being phased out
 and is not shown (ADR-0007).
+
+### Codex
+
+When Codex is turned on, a fetch starts `codex app-server --stdio`, completes the handshake
+and calls `account/rateLimits/read`. Each window it returns is a limit titled with its bucket
+and duration ("Codex · 7 days"). Codex keeps its own sign-in; limitgauge never reads it. One
+warning threshold, default 80, applies to every Codex window. Codex has its own cache,
+pacing, backoff and warnings, the same rules as Claude's (ADR-0008).
 
 ### Authentication
 
