@@ -11,7 +11,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var grid: NSGridView?
 
     private let scopedLabel = NSTextField(labelWithString: "Model this week")
-    private let sessionField = NSTextField()
     private let weekField = NSTextField()
     private let scopedField = NSTextField()
     private let notifications = NSButton(checkboxWithTitle: "Notify when a limit passes its threshold", target: nil, action: nil)
@@ -39,7 +38,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private func makeWindow() -> NSWindow {
         let grid = NSGridView(views: [
             [label("Warning thresholds"), NSGridCell.emptyContentView],
-            [label("Current session", secondary: true), percentRow(sessionField)],
             [label("This week", secondary: true), percentRow(weekField)],
             [scopedLabel, percentRow(scopedField)],
             [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
@@ -56,13 +54,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         grid.columnSpacing = 12
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 0).width = 150
-        grid.row(at: 4).height = 4
-        grid.row(at: 8).height = 4
-        grid.row(at: 11).height = 4
+        grid.row(at: 3).height = 4
+        grid.row(at: 7).height = 4
+        grid.row(at: 10).height = 4
         scopedLabel.font = .systemFont(ofSize: 13)
         self.grid = grid
 
-        for field in [sessionField, weekField, scopedField] {
+        for field in [weekField, scopedField] {
             field.target = self
             field.action = #selector(thresholdChanged)
         }
@@ -141,7 +139,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private func load() {
         let t = Settings.thresholds
         scopedLabel.stringValue = scopedLimitName().map { "\($0) this week" } ?? "Model this week"
-        sessionField.integerValue = t.session
         weekField.integerValue = t.weeklyAll
         scopedField.integerValue = t.weeklyScoped
         notifications.state = Settings.notificationsEnabled ? .on : .off
@@ -172,7 +169,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     @objc private func thresholdChanged() {
         Settings.thresholds = WarningThresholds(
-            session: clamp(sessionField.integerValue),
             weeklyAll: clamp(weekField.integerValue),
             weeklyScoped: clamp(scopedField.integerValue)
         )

@@ -23,16 +23,12 @@ private func utc(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int, _ s: Double
         let snap = try UsageDecoding.snapshot(from: fixture("usage"), fetchedAt: now)
 
         #expect(snap.fetchedAt == now)
-        #expect(snap.limits.count == 3)
-
-        let session = try #require(snap.limit(.session))
-        #expect(session.percent == 25)
-        #expect(abs(session.resetsAt.timeIntervalSince(utc(2030, 1, 7, 5, 0, 0.123))) < 0.001)
-        #expect(session.scopeName == nil)
-        #expect(session.title == "Current session")
+        #expect(snap.limits.count == 2)
 
         let week = try #require(snap.limit(.weeklyAll))
         #expect(week.percent == 50)
+        #expect(abs(week.resetsAt.timeIntervalSince(utc(2030, 1, 10, 22, 0, 0.123))) < 0.001)
+        #expect(week.scopeName == nil)
         #expect(week.title == "This week")
 
         let scoped = try #require(snap.limit(.weeklyScoped))
@@ -65,7 +61,7 @@ private func utc(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int, _ s: Double
 
     @Test func limitsOnlyResponseLeavesOptionalRowsNil() throws {
         let snap = try UsageDecoding.snapshot(from: fixture("usage-limits-only"))
-        #expect(snap.limits.count == 3)
+        #expect(snap.limits.count == 2)
         #expect(snap.cloudCredits == nil)
         #expect(snap.usageCredits == nil)
         #expect(snap.limitResets == nil)
@@ -79,7 +75,7 @@ private func utc(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int, _ s: Double
         let data = try JSONSerialization.data(withJSONObject: json)
 
         let snap = try UsageDecoding.snapshot(from: data)
-        #expect(snap.limits.count == 3)
+        #expect(snap.limits.count == 2)
         #expect(snap.cloudCredits == nil)
         #expect(snap.weeklyBreakdown == nil)
         #expect(snap.usageCredits != nil)
@@ -97,33 +93,50 @@ private func utc(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int, _ s: Double
     /// A fractional percent in one element drops that element, not the fetch (ADR-0001, Consequences).
     @Test func oneMalformedLimitIsDropped() throws {
         let data = Data("""
-        {"limits": [{"kind": "session", "percent": 12.5, "resets_at": "2030-01-07T05:00:00+00:00"},
+        {"limits": [{"kind": "monthly_thing", "percent": 12.5, "resets_at": "2030-01-07T05:00:00+00:00"},
                     {"kind": "weekly_all", "percent": 50, "resets_at": "2030-01-10T22:00:00+00:00"},
                     {"kind": "weekly_scoped", "percent": 75, "resets_at": "2030-01-10T22:00:00+00:00",
                      "scope": {"model": {"display_name": 7}}}]}
         """.utf8)
         let snap = try UsageDecoding.snapshot(from: data)
         #expect(snap.limits.map(\.kind) == [.weeklyAll])
-        #expect(snap.unreadableLimitKinds == ["session", "weekly_scoped"])
+        #expect(snap.unreadableLimitKinds == ["monthly_thing", "weekly_scoped"])
     }
 
-    @Test func unreadableSessionIsNotIdle() throws {
+    /// The session limit is not tracked: its element is skipped whether it reads or not, so
+    /// it is never shown, never warned about and never reported as unreadable.
+    @Test func sessionLimitIsNotKept() throws {
+        let snap = try UsageDecoding.snapshot(from: fixture("usage"))
+        #expect(snap.limits.map(\.kind) == [.weeklyAll, .weeklyScoped])
+        #expect(snap.unreadableLimitKinds == nil)
+    }
+
+    @Test func unreadableSessionIsNotReported() throws {
         let data = Data("""
         {"limits": [{"kind": "session", "percent": 12.5, "resets_at": "2030-01-07T05:00:00+00:00"},
                     {"kind": "weekly_all", "percent": 50, "resets_at": "2030-01-10T22:00:00+00:00"}]}
         """.utf8)
         let snap = try UsageDecoding.snapshot(from: data)
-        #expect(snap.sessionIsIdle == false)
-        #expect(snap.sessionIsUnreadable)
+        #expect(snap.limits.map(\.kind) == [.weeklyAll])
+        #expect(snap.unreadableLimitKinds == nil)
     }
 
-    @Test func readSessionIsNeitherIdleNorUnreadable() throws {
+    /// Nothing tracked came back, and nothing was unreadable: an empty reading, not a failure.
+    @Test func sessionOnlyResponseHasNoLimits() throws {
         let data = Data("""
         {"limits": [{"kind": "session", "percent": 12, "resets_at": "2030-01-07T05:00:00+00:00"}]}
         """.utf8)
-        let snap = try UsageDecoding.snapshot(from: data)
-        #expect(!snap.sessionIsIdle)
-        #expect(!snap.sessionIsUnreadable)
+        #expect(try UsageDecoding.snapshot(from: data).limits.isEmpty)
+    }
+
+    @Test func aSkippedSessionDoesNotExcuseUnreadableLimits() {
+        let data = Data("""
+        {"limits": [{"kind": "session", "percent": 12, "resets_at": "2030-01-07T05:00:00+00:00"},
+                    {"kind": "weekly_all", "percent": 50.5, "resets_at": "2030-01-10T22:00:00+00:00"}]}
+        """.utf8)
+        #expect(throws: UsageDecoding.Error.missingLimits) {
+            try UsageDecoding.snapshot(from: data)
+        }
     }
 
     /// The log line names each failing field and how it failed, never its value.
@@ -152,24 +165,14 @@ private func utc(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int, _ s: Double
         ])
     }
 
-    @Test func missingSessionIsIdle() throws {
-        let data = Data("""
-        {"limits": [{"kind": "weekly_all", "percent": 50, "resets_at": "2030-01-10T22:00:00+00:00"}]}
-        """.utf8)
-        let snap = try UsageDecoding.snapshot(from: data)
-        #expect(snap.sessionIsIdle)
-        #expect(snap.unreadableLimitKinds == nil)
-    }
-
     @Test func incompleteElementsAreCounted() throws {
         let data = Data("""
-        {"limits": [{"kind": "session", "percent": 12},
+        {"limits": [{"kind": "weekly_scoped", "percent": 12},
                     {"kind": 3, "percent": 1, "resets_at": "2030-01-10T22:00:00+00:00"},
                     {"kind": "weekly_all", "percent": 50, "resets_at": "2030-01-10T22:00:00+00:00"}]}
         """.utf8)
         let snap = try UsageDecoding.snapshot(from: data)
-        #expect(snap.unreadableLimitKinds == ["session", ""])
-        #expect(!snap.sessionIsIdle)
+        #expect(snap.unreadableLimitKinds == ["weekly_scoped", ""])
     }
 
     @Test func withheldResetsKeepTheirReason() throws {

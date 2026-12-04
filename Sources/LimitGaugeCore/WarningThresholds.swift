@@ -2,21 +2,18 @@ import Foundation
 
 /// Per-limit warning thresholds in percent. Defaults from the PRD.
 public struct WarningThresholds: Equatable, Sendable, Codable {
-    public var session: Int
     public var weeklyAll: Int
     public var weeklyScoped: Int
 
-    public static let `default` = WarningThresholds(session: 80, weeklyAll: 85, weeklyScoped: 80)
+    public static let `default` = WarningThresholds(weeklyAll: 85, weeklyScoped: 80)
 
-    public init(session: Int, weeklyAll: Int, weeklyScoped: Int) {
-        self.session = session
+    public init(weeklyAll: Int, weeklyScoped: Int) {
         self.weeklyAll = weeklyAll
         self.weeklyScoped = weeklyScoped
     }
 
     public func threshold(for kind: RateLimit.Kind) -> Int {
         switch kind {
-        case .session: return session
         case .weeklyAll: return weeklyAll
         case .weeklyScoped: return weeklyScoped
         case .other: return weeklyAll

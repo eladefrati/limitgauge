@@ -5,7 +5,7 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
 private func snapshot(percent: Int) -> UsageSnapshot {
-    UsageSnapshot(limits: [RateLimit(kind: .session, percent: percent, resetsAt: t0.addingTimeInterval(3600))],
+    UsageSnapshot(limits: [RateLimit(kind: .weeklyScoped, percent: percent, resetsAt: t0.addingTimeInterval(3600), scopeName: "Fable")],
                   fetchedAt: t0)
 }
 
@@ -33,7 +33,7 @@ final class GatedDelivery: WarningDelivery {
         let delivery = RecordingDelivery(accepting: false)
         let rig = Rig(usage: [.success(snapshot(percent: 90))], delivery: delivery)
         _ = await rig.service.refresh(.refreshRow).value
-        #expect(delivery.offered.map(\.kind) == [.session])
+        #expect(delivery.offered.map(\.kind) == [.weeklyScoped])
         #expect(rig.store.loadFiredWarnings().isEmpty)
 
         delivery.accepting = true
@@ -78,10 +78,10 @@ final class GatedDelivery: WarningDelivery {
     /// A fetch that lacks the limit, as when the endpoint sends it unreadable, does not re-arm
     /// its warning: the same window warns once.
     @Test func limitMissingFromOneFetchDoesNotRefire() async {
-        let withoutSession = UsageSnapshot(
+        let withoutTheLimit = UsageSnapshot(
             limits: [RateLimit(kind: .weeklyAll, percent: 10, resetsAt: t0.addingTimeInterval(36 * 3600))], fetchedAt: t0)
         let delivery = RecordingDelivery()
-        let rig = Rig(usage: [.success(snapshot(percent: 90)), .success(withoutSession), .success(snapshot(percent: 92))],
+        let rig = Rig(usage: [.success(snapshot(percent: 90)), .success(withoutTheLimit), .success(snapshot(percent: 92))],
                       delivery: delivery)
         for _ in 0..<3 { _ = await rig.service.refresh(.refreshRow).value }
         #expect(delivery.offered.map(\.percent) == [90])
@@ -105,7 +105,7 @@ final class GatedDelivery: WarningDelivery {
     /// A limit whose window reset since the last fetch is unknown and does not warn with its
     /// old percent (ADR-0005 point 4).
     @Test func limitPastItsResetDoesNotWarn() async {
-        let stale = UsageSnapshot(limits: [RateLimit(kind: .session, percent: 90, resetsAt: t0.addingTimeInterval(-60))],
+        let stale = UsageSnapshot(limits: [RateLimit(kind: .weeklyAll, percent: 90, resetsAt: t0.addingTimeInterval(-60))],
                                   fetchedAt: t0.addingTimeInterval(-3 * 3600))
         let delivery = RecordingDelivery()
         let rig = Rig(seed: stale, delivery: delivery)

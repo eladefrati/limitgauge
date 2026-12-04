@@ -6,7 +6,7 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
 private func snapshot(at date: Date, percent: Int = 10) -> UsageSnapshot {
-    UsageSnapshot(limits: [RateLimit(kind: .session, percent: percent, resetsAt: date.addingTimeInterval(3600))],
+    UsageSnapshot(limits: [RateLimit(kind: .weeklyScoped, percent: percent, resetsAt: date.addingTimeInterval(3600), scopeName: "Fable")],
                   fetchedAt: date)
 }
 

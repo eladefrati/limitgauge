@@ -13,7 +13,6 @@ public struct WarningKey: Hashable, Sendable, Codable {
 
     public init(_ limit: RateLimit) {
         switch limit.kind {
-        case .session: kind = "session"
         case .weeklyAll: kind = "weekly_all"
         case .weeklyScoped: kind = "weekly_scoped:\(limit.scopeName ?? "")"
         case .other(let raw): kind = raw

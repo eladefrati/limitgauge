@@ -59,7 +59,6 @@ import Testing
 @Suite struct WarningThresholdTests {
     @Test func defaultsAndLookup() {
         let t = WarningThresholds.default
-        #expect(t.threshold(for: .session) == 80)
         #expect(t.threshold(for: .weeklyAll) == 85)
         #expect(t.threshold(for: .weeklyScoped) == 80)
         #expect(t.threshold(for: .other("x")) == 85)
@@ -70,7 +69,7 @@ import Testing
         let now = Date()
         let later = now.addingTimeInterval(3600)
         let snap = UsageSnapshot(limits: [
-            RateLimit(kind: .session, percent: 79, resetsAt: later),
+            RateLimit(kind: .weeklyAll, percent: 84, resetsAt: later),
             RateLimit(kind: .weeklyScoped, percent: 80, resetsAt: later),
         ], fetchedAt: now)
         #expect(t.state(of: snap.limits[0], at: now) == .below(headroom: 1))
@@ -81,7 +80,7 @@ import Testing
     @Test func resetLimitIsUnknownAndLeavesTheDot() {
         let t = WarningThresholds.default
         let now = Date()
-        let snap = UsageSnapshot(limits: [RateLimit(kind: .session, percent: 95, resetsAt: now.addingTimeInterval(-1))],
+        let snap = UsageSnapshot(limits: [RateLimit(kind: .weeklyAll, percent: 95, resetsAt: now.addingTimeInterval(-1))],
                                  fetchedAt: now.addingTimeInterval(-3600))
         #expect(t.state(of: snap.limits[0], at: now) == .reset)
         #expect(t.earliestPastReset(in: snap, at: now) == nil)

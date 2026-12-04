@@ -3,12 +3,10 @@ import Testing
 @testable import LimitGaugeCore
 
 private let now = Date(timeIntervalSince1970: 1_800_000_000)
-private let sessionReset = now.addingTimeInterval(3600)
 private let weekReset = now.addingTimeInterval(36 * 3600)
 
-private func snap(session: Int, week: Int, fable: Int, fetchedAt: Date = now) -> UsageSnapshot {
+private func snap(week: Int, fable: Int, fetchedAt: Date = now) -> UsageSnapshot {
     UsageSnapshot(limits: [
-        RateLimit(kind: .session, percent: session, resetsAt: sessionReset),
         RateLimit(kind: .weeklyAll, percent: week, resetsAt: weekReset),
         RateLimit(kind: .weeklyScoped, percent: fable, resetsAt: weekReset, scopeName: "Fable"),
     ], fetchedAt: fetchedAt)
@@ -30,23 +28,23 @@ private func streak(_ count: Int, at date: Date, _ problem: UsageProblem = .offl
     }
 
     @Test func leastHeadroomAmongLimitsBelowThreshold() {
-        #expect(PollScheduler.nextPoll(snapshot: snap(session: 30, week: 70, fable: 40), failures: nil, thresholds: t) == now + 30 * 60)
-        #expect(PollScheduler.nextPoll(snapshot: snap(session: 10, week: 20, fable: 10), failures: nil, thresholds: t) == now + 60 * 60)
-        #expect(PollScheduler.nextPoll(snapshot: snap(session: 70, week: 20, fable: 10), failures: nil, thresholds: t) == now + 10 * 60)
+        #expect(PollScheduler.nextPoll(snapshot: snap(week: 70, fable: 40), failures: nil, thresholds: t) == now + 30 * 60)
+        #expect(PollScheduler.nextPoll(snapshot: snap(week: 20, fable: 10), failures: nil, thresholds: t) == now + 60 * 60)
+        #expect(PollScheduler.nextPoll(snapshot: snap(week: 20, fable: 70), failures: nil, thresholds: t) == now + 10 * 60)
     }
 
     /// A limit past its threshold leaves the pace whether or not its warning was delivered, so
     /// an undelivered warning cannot hold polling at ten minutes.
     @Test func pastLimitLeavesThePace() {
         let s = UsageSnapshot(limits: [
-            RateLimit(kind: .session, percent: 90, resetsAt: now + 5 * 3600),
+            RateLimit(kind: .weeklyScoped, percent: 90, resetsAt: now + 5 * 3600, scopeName: "Fable"),
             RateLimit(kind: .weeklyAll, percent: 20, resetsAt: weekReset),
         ], fetchedAt: now)
         #expect(PollScheduler.nextPoll(snapshot: s, failures: nil, thresholds: t) == now + 60 * 60)
     }
 
     @Test func pastLimitsResetPullsThePollIn() {
-        let s = UsageSnapshot(limits: [RateLimit(kind: .session, percent: 90, resetsAt: now + 20 * 60)], fetchedAt: now)
+        let s = UsageSnapshot(limits: [RateLimit(kind: .weeklyScoped, percent: 90, resetsAt: now + 20 * 60, scopeName: "Fable")], fetchedAt: now)
         #expect(PollScheduler.nextPoll(snapshot: s, failures: nil, thresholds: t) == now + 21 * 60)
     }
 
@@ -59,12 +57,12 @@ private func streak(_ count: Int, at date: Date, _ problem: UsageProblem = .offl
     }
 
     @Test func failureWithStaleSnapshotBacksOffFromTheAttempt() {
-        let old = snap(session: 70, week: 20, fable: 10, fetchedAt: now - 3 * 3600)
+        let old = snap(week: 20, fable: 70, fetchedAt: now - 3 * 3600)
         #expect(PollScheduler.nextPoll(snapshot: old, failures: streak(1, at: now), thresholds: t) == now + 10 * 60)
     }
 
     @Test func failureNeverPollsFasterThanSuccess() {
-        let fresh = snap(session: 10, week: 20, fable: 10)
+        let fresh = snap(week: 20, fable: 10)
         #expect(PollScheduler.nextPoll(snapshot: fresh, failures: streak(1, at: now + 60), thresholds: t) == now + 60 * 60)
     }
 
@@ -87,9 +85,9 @@ private func streak(_ count: Int, at date: Date, _ problem: UsageProblem = .offl
 
     @Test func neverWithinAMinuteOfTheLastAttempt() {
         let problems: [UsageProblem] = [.offline, .server(429), .server(503), .tokenRejected, .keychainDenied]
-        for session in stride(from: 0, through: 100, by: 5) {
+        for percent in stride(from: 0, through: 100, by: 5) {
             for reset in [-3600.0, -1, 0, 1, 59, 61, 600, 18000] {
-                let s = UsageSnapshot(limits: [RateLimit(kind: .session, percent: session, resetsAt: now + reset)], fetchedAt: now)
+                let s = UsageSnapshot(limits: [RateLimit(kind: .weeklyAll, percent: percent, resetsAt: now + reset)], fetchedAt: now)
                 let streaks = [nil] + problems.flatMap { p in [streak(1, at: now, p), streak(9, at: now, p)] }
                 for failures in streaks {
                     let due = PollScheduler.nextPoll(snapshot: s, failures: failures, thresholds: t)
@@ -104,56 +102,56 @@ private func streak(_ count: Int, at date: Date, _ problem: UsageProblem = .offl
     let t = WarningThresholds.default
 
     @Test func firesOncePerWindow() {
-        let s = snap(session: 85, week: 20, fable: 10)
+        let s = snap(week: 20, fable: 85)
         let first = WarningTracker.evaluate(snapshot: s, thresholds: t, fired: [], at: now)
-        #expect(first.due.map(\.kind) == [.session])
+        #expect(first.due.map(\.kind) == [.weeklyScoped])
         #expect(first.firedInCurrentWindows.isEmpty)
 
-        let delivered: Set<WarningKey> = [WarningKey(s.limits[0])]
-        let again = WarningTracker.evaluate(snapshot: snap(session: 95, week: 20, fable: 10), thresholds: t, fired: delivered, at: now)
+        let delivered: Set<WarningKey> = [WarningKey(s.limits[1])]
+        let again = WarningTracker.evaluate(snapshot: snap(week: 20, fable: 95), thresholds: t, fired: delivered, at: now)
         #expect(again.due.isEmpty)
         #expect(again.firedInCurrentWindows == delivered)
     }
 
     @Test func newWindowRearms() {
-        let s = snap(session: 85, week: 20, fable: 10)
-        let delivered: Set<WarningKey> = [WarningKey(s.limits[0])]
+        let s = snap(week: 20, fable: 85)
+        let delivered: Set<WarningKey> = [WarningKey(s.limits[1])]
 
         var next = s
-        next.limits[0].resetsAt = sessionReset.addingTimeInterval(5 * 3600)
-        next.limits[0].percent = 82
+        next.limits[1].resetsAt = weekReset.addingTimeInterval(7 * 86_400)
+        next.limits[1].percent = 82
         let second = WarningTracker.evaluate(snapshot: next, thresholds: t, fired: delivered, at: now)
-        #expect(second.due.map(\.kind) == [.session])
+        #expect(second.due.map(\.kind) == [.weeklyScoped])
         #expect(second.firedInCurrentWindows.isEmpty)
     }
 
     /// A fetch without the limit keeps its fired key while the window is open, and drops it
     /// once the window has reset.
     @Test func limitMissingFromAFetchKeepsItsKeyUntilItsReset() {
-        let delivered: Set<WarningKey> = [WarningKey(snap(session: 85, week: 20, fable: 10).limits[0])]
-        let withoutSession = UsageSnapshot(limits: [RateLimit(kind: .weeklyAll, percent: 20, resetsAt: weekReset)], fetchedAt: now)
+        let delivered: Set<WarningKey> = [WarningKey(snap(week: 20, fable: 85).limits[1])]
+        let withoutFable = UsageSnapshot(limits: [RateLimit(kind: .weeklyAll, percent: 20, resetsAt: weekReset)], fetchedAt: now)
 
-        let during = WarningTracker.evaluate(snapshot: withoutSession, thresholds: t, fired: delivered, at: now)
+        let during = WarningTracker.evaluate(snapshot: withoutFable, thresholds: t, fired: delivered, at: now)
         #expect(during.firedInCurrentWindows == delivered)
 
-        let after = WarningTracker.evaluate(snapshot: withoutSession, thresholds: t, fired: delivered, at: sessionReset.addingTimeInterval(1))
+        let after = WarningTracker.evaluate(snapshot: withoutFable, thresholds: t, fired: delivered, at: weekReset.addingTimeInterval(1))
         #expect(after.firedInCurrentWindows.isEmpty)
     }
 
     @Test func belowThresholdFiresNothing() {
-        let out = WarningTracker.evaluate(snapshot: snap(session: 79, week: 84, fable: 79), thresholds: t, fired: [], at: now)
+        let out = WarningTracker.evaluate(snapshot: snap(week: 84, fable: 79), thresholds: t, fired: [], at: now)
         #expect(out.due.isEmpty)
         #expect(out.firedInCurrentWindows.isEmpty)
     }
 
     @Test func severalAtOnce() {
-        let out = WarningTracker.evaluate(snapshot: snap(session: 80, week: 85, fable: 80), thresholds: t, fired: [], at: now)
-        #expect(out.due.count == 3)
+        let out = WarningTracker.evaluate(snapshot: snap(week: 85, fable: 80), thresholds: t, fired: [], at: now)
+        #expect(out.due.count == 2)
     }
 
     @Test func limitPastItsResetIsNotDue() {
-        let s = snap(session: 90, week: 20, fable: 10)
-        let out = WarningTracker.evaluate(snapshot: s, thresholds: t, fired: [], at: sessionReset.addingTimeInterval(1))
+        let s = snap(week: 20, fable: 90)
+        let out = WarningTracker.evaluate(snapshot: s, thresholds: t, fired: [], at: weekReset.addingTimeInterval(1))
         #expect(out.due.isEmpty)
     }
 
@@ -176,16 +174,16 @@ private func streak(_ count: Int, at date: Date, _ problem: UsageProblem = .offl
     }
 
     @Test func aDifferentWindowIsADifferentKey() {
-        let a = WarningKey(RateLimit(kind: .session, percent: 90, resetsAt: weekReset))
-        let b = WarningKey(RateLimit(kind: .session, percent: 90, resetsAt: weekReset.addingTimeInterval(5 * 3600)))
+        let a = WarningKey(RateLimit(kind: .weeklyAll, percent: 90, resetsAt: weekReset))
+        let b = WarningKey(RateLimit(kind: .weeklyAll, percent: 90, resetsAt: weekReset.addingTimeInterval(5 * 3600)))
         #expect(a != b)
     }
 
     @Test func keysPersistedBeforeRoundingDecodeRounded() throws {
         let raw = try #require(ISO8601.date("2026-10-21T21:10:00.462+00:00"))
-        let json = try JSONEncoder().encode(LegacyKey(kind: "session", resetsAt: raw))
+        let json = try JSONEncoder().encode(LegacyKey(kind: "weekly_all", resetsAt: raw))
         let decoded = try JSONDecoder().decode(WarningKey.self, from: json)
-        #expect(decoded == WarningKey(RateLimit(kind: .session, percent: 90, resetsAt: raw)))
+        #expect(decoded == WarningKey(RateLimit(kind: .weeklyAll, percent: 90, resetsAt: raw)))
         #expect(decoded.resetsAt.timeIntervalSince1970.truncatingRemainder(dividingBy: 60) == 0)
     }
 }
@@ -202,7 +200,7 @@ private struct LegacyKey: Encodable {
     /// streak can be up to an hour before the next refresh redraws it (ADR-0005 point 4).
     @Test func dotGoesOutAtTheEarliestPastReset() {
         let s = UsageSnapshot(limits: [
-            RateLimit(kind: .session, percent: 90, resetsAt: now + 20 * 60),
+            RateLimit(kind: .weeklyAll, percent: 90, resetsAt: now + 20 * 60),
             RateLimit(kind: .weeklyAll, percent: 95, resetsAt: weekReset),
             RateLimit(kind: .weeklyScoped, percent: 10, resetsAt: now + 5 * 60, scopeName: "Fable"),
         ], fetchedAt: now)
@@ -211,6 +209,6 @@ private struct LegacyKey: Encodable {
     }
 
     @Test func noPastLimitNoRedraw() {
-        #expect(t.earliestPastReset(in: snap(session: 10, week: 20, fable: 10), at: now) == nil)
+        #expect(t.earliestPastReset(in: snap(week: 20, fable: 10), at: now) == nil)
     }
 }
