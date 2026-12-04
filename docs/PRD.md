@@ -14,8 +14,9 @@ It reads the data from the account usage endpoint that Claude Code uses, authent
 with the token Claude Code keeps in the login Keychain. It never writes credentials, never
 scans local logs, and never touches browser cookies.
 
-It can also show the limits of a Codex subscription, read through the Codex CLI. Codex is
-off until turned on in Settings (ADR-0008).
+It can also show the limits of a Codex subscription, read through the Codex CLI, and the
+weekly Grok Bot limit, read with Cursor's sign-in. Both are off until turned on in Settings
+(ADR-0008, ADR-0009).
 
 The menu bar shows an icon only. The numbers live in the dropdown and are fetched when the
 menu opens. A slow background poll exists for one purpose: a notification before a limit is
@@ -81,6 +82,15 @@ and calls `account/rateLimits/read`. Each window it returns is a limit titled wi
 and duration ("Codex · 7 days"). Codex keeps its own sign-in; limitgauge never reads it. One
 warning threshold, default 80, applies to every Codex window. Codex has its own cache,
 pacing, backoff and warnings, the same rules as Claude's (ADR-0008).
+
+### Grok
+
+Grok Bot usage is metered on the Cursor account. When Grok is turned on, a fetch reads the
+access token Cursor keeps in its settings database, read-only, and POSTs to Cursor's
+`GetSandUsageStatus`. The one weekly limit, "Grok weekly usage", shows its percent and reset
+time, and the plan is Cursor's plan name. The token is never refreshed; on a 401 it is read
+once more, and if Cursor still holds the same one the menu asks the user to open Cursor. One
+warning threshold, default 80 (ADR-0009).
 
 ### Authentication
 
