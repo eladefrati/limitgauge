@@ -3,8 +3,8 @@ import Foundation
 /// Text for reset and expiry times. A function that takes a calendar formats in its locale
 /// and time zone; the default calendar carries the user's.
 public enum ResetText {
-    /// "Resets in 2h 14m (7:00 PM)" under a day, "Resets in 2d 5h (Sun 7:00 PM)" beyond,
-    /// "Resets now" once passed.
+    /// "Resets in 2h 14m (7:00 PM)" under a day, "Resets in 2d 5h (Sun 7:00 PM)" within the
+    /// week, "Resets in 21d 4h (Dec 26 at 9:12 AM)" beyond, "Resets now" once passed.
     public static func resets(at reset: Date, now: Date, calendar: Calendar = .current) -> String {
         let remaining = reset.timeIntervalSince(now)
         guard remaining > 30 else { return "Resets now" }
@@ -37,6 +37,10 @@ public enum ResetText {
     static func clock(_ date: Date, now: Date, calendar: Calendar) -> String {
         let time = date.formatted(style(calendar).hour().minute())
         if calendar.isDate(date, inSameDayAs: now) { return time }
+        // From seven days out a weekday no longer says which one, so the date does.
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                           to: calendar.startOfDay(for: date)).day ?? 0
+        if days >= 7 { return date.formatted(style(calendar).month(.abbreviated).day().hour().minute()) }
         return "\(date.formatted(style(calendar).weekday(.abbreviated))) \(time)"
     }
 

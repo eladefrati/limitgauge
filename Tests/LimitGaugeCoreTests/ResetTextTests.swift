@@ -36,6 +36,16 @@ import Testing
         #expect(ResetText.resets(at: sunday + 36 * 3600, now: sunday, calendar: pinned("UTC")) == "Resets in 1d 12h (Mon 10:00\u{202F}PM)")
     }
 
+    @Test func sixDaysOutStillUsesTheWeekday() {
+        #expect(ResetText.resets(at: sunday + 6 * 86_400, now: sunday, calendar: pinned("UTC")) == "Resets in 6d (Sat 10:00\u{202F}AM)")
+    }
+
+    /// From seven days out a weekday is ambiguous, so the date is shown.
+    @Test func aWeekOrMoreOutUsesTheDate() {
+        #expect(ResetText.resets(at: sunday + 7 * 86_400, now: sunday, calendar: pinned("UTC")) == "Resets in 7d (Oct 25 at 10:00\u{202F}AM)")
+        #expect(ResetText.resets(at: sunday + 21 * 86_400 + 4 * 3600, now: sunday, calendar: pinned("UTC")) == "Resets in 21d 4h (Nov 8 at 2:00\u{202F}PM)")
+    }
+
     /// 22:00 UTC on Monday is 01:00 on Tuesday in Jerusalem (UTC+3 until 2026-10-25).
     @Test func timeZoneMovesTheClockAndTheDay() {
         #expect(ResetText.resets(at: sunday + 36 * 3600, now: sunday, calendar: pinned("Asia/Jerusalem")) == "Resets in 1d 12h (Tue 1:00\u{202F}AM)")
