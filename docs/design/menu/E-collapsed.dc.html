@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>E: chevron at the end of each heading, all collapsed</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.m{width:300px;background:#262626;border:1px solid #4d4d4d;border-radius:12px;padding:5px 0;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:rgba(255,255,255,.88);box-sizing:border-box}
+.r{padding:5px 14px;display:flex;flex-direction:column;gap:5px}
+.h{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:500}
+.b{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.f{height:6px;border-radius:3px}
+.c{font-size:11px;color:rgba(255,255,255,.55)}
+.s{height:1px;background:rgba(255,255,255,.12);margin:5px 10px}
+.kv{display:flex;justify-content:space-between;font-size:13px}
+.q{color:rgba(255,255,255,.55)}
+.d{font-size:11px;color:rgba(255,255,255,.3)}
+.i{height:22px;padding:0 14px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+.k{color:rgba(255,255,255,.35)}
+.n{outline:1.5px dashed #ff9f0a;outline-offset:1px;border-radius:4px}
+.note{font-family:-apple-system,system-ui,sans-serif;font-size:12px;color:#3a3a3a;line-height:1.45}
+</style>
+</helmet>
+<div style="width:500px;height:520px;box-sizing:border-box;padding:24px;background:#d9d9de;display:flex;gap:20px;align-items:flex-start">
+<div class="m"><div class="r n" style="gap:2px"><div class="kv"><span class="q">Claude</span><span class="q" style="display:flex;align-items:center">Max 20x<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" style="margin-left:5px"><path d="M3.5 1.5 7 5l-3.5 3.5" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div></div><div class="r"><div class="h"><span style="display:flex;align-items:center">This week</span><span style="font-variant-numeric:tabular-nums;color:rgba(255,255,255,.88)">59%</span></div><div class="b"><div class="f" style="width:59%;background:#0a84ff"></div></div><div class="c">Resets in 2d 3h (Sun 6:00 PM)</div></div><div class="r"><div class="h"><span style="display:flex;align-items:center">Fable this week</span><span style="font-variant-numeric:tabular-nums;color:rgba(255,255,255,.88)">10%</span></div><div class="b"><div class="f" style="width:10%;background:#0a84ff"></div></div><div class="c">Resets in 2d 3h (Sun 6:00 PM)</div></div><div class="s"></div><div class="r n" style="gap:2px"><div class="kv"><span class="q">Codex</span><span class="q" style="display:flex;align-items:center">Go</span></div></div><div class="r"><div class="h"><span style="display:flex;align-items:center">Codex · 30 days</span><span style="font-variant-numeric:tabular-nums;color:rgba(255,255,255,.88)">34%</span></div><div class="b"><div class="f" style="width:34%;background:#0a84ff"></div></div><div class="c">Resets in 21d 4h (Dec 25 at 9:12 PM)</div></div><div class="s"></div><div class="r n" style="gap:2px"><div class="kv"><span class="q">Grok</span><span class="q" style="display:flex;align-items:center">Pro</span></div></div><div class="r"><div class="h"><span style="display:flex;align-items:center">Grok weekly usage</span><span style="font-variant-numeric:tabular-nums;color:rgba(255,255,255,.88)">12%</span></div><div class="b"><div class="f" style="width:12%;background:#0a84ff"></div></div><div class="c">Resets in 5d 22h (Thu 5:55 PM)</div></div><div class="s"></div><div class="i"><span class="k">Updated 20 s ago</span></div><div class="i"><span>Refresh</span></div><div class="s"></div><div class="i"><span>Settings…</span><span class="k">⌘ ,</span></div><div class="i"><span>Quit limitgauge</span><span class="k">⌘ Q</span></div></div>
+<div class="note" style="width:132px;display:flex;flex-direction:column;gap:8px">
+<div style="font-weight:600;font-size:13px">E · all collapsed (how the app starts)</div>
+<div><b>New</b> (dashed): a heading row per provider with its plan; the chevron sits at the end of the row. The Plan row becomes Claude's heading.</div><div>Collapsed, each provider shows its weekly limits only.</div><div>Codex (one 30-day window on this account) and Grok have nothing more to show, so no chevron.</div><div>One "Updated" line in the footer for all three: it shows the oldest of their update times.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":500,"height":520}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
