@@ -10,14 +10,22 @@ struct FetchedPlan: Equatable, Sendable {
 /// saving are internal, so only the service reads or writes it.
 public struct SnapshotStore {
     private let defaults: UserDefaults
-    private let snapshotKey = "snapshot"
-    private let planKey = "plan"
-    private let planFetchedAtKey = "planFetchedAt"
-    /// The key `Settings.firedWarnings` used, so posted warnings survive the upgrade.
-    private let firedWarningsKey = "firedWarnings"
+    private let snapshotKey: String
+    private let planKey: String
+    private let planFetchedAtKey: String
+    /// Without a namespace, the key `Settings.firedWarnings` used, so posted warnings survive
+    /// the upgrade.
+    private let firedWarningsKey: String
 
-    public init(defaults: UserDefaults = .standard) {
+    /// Each provider other than Claude passes its own `namespace`, which prefixes every key.
+    /// Claude's keys carry no prefix, so its saved state is read as before.
+    public init(defaults: UserDefaults = .standard, namespace: String = "") {
         self.defaults = defaults
+        let prefix = namespace.isEmpty ? "" : namespace + "."
+        snapshotKey = prefix + "snapshot"
+        planKey = prefix + "plan"
+        planFetchedAtKey = prefix + "planFetchedAt"
+        firedWarningsKey = prefix + "firedWarnings"
     }
 
     func loadSnapshot() -> UsageSnapshot? {

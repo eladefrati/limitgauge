@@ -20,16 +20,21 @@ public struct RateLimit: Equatable, Sendable, Codable {
     public var resetsAt: Date
     /// Model or surface name for a scoped limit, e.g. "Fable". Nil for the unscoped limits.
     public var scopeName: String?
+    /// A title the provider supplies (Codex, Grok). Identity stays in `kind`, so warnings do
+    /// not depend on it.
+    public var displayTitle: String?
 
-    public init(kind: Kind, percent: Int, resetsAt: Date, scopeName: String? = nil) {
+    public init(kind: Kind, percent: Int, resetsAt: Date, scopeName: String? = nil, displayTitle: String? = nil) {
         self.kind = kind
         self.percent = percent
         self.resetsAt = resetsAt
         self.scopeName = scopeName
+        self.displayTitle = displayTitle
     }
 
     /// Row title as shown on the Usage page.
     public var title: String {
+        if let displayTitle { return displayTitle }
         if kind == .weeklyScoped, let scopeName { return "\(scopeName) this week" }
         return kind.title
     }
@@ -128,6 +133,17 @@ public struct UsageSnapshot: Equatable, Sendable, Codable {
 
     public func limit(_ kind: RateLimit.Kind) -> RateLimit? {
         limits.first { $0.kind == kind }
+    }
+}
+
+/// One reading from a provider that reports its limits and plan together.
+public struct ProviderReading: Sendable {
+    public var snapshot: UsageSnapshot
+    public var plan: Plan?
+
+    public init(snapshot: UsageSnapshot, plan: Plan?) {
+        self.snapshot = snapshot
+        self.plan = plan
     }
 }
 

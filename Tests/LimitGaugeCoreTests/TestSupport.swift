@@ -124,3 +124,17 @@ final class Rig {
         try? FileManager.default.removeItem(atPath: suiteName + ".plist")
     }
 }
+
+/// A throwaway UserDefaults suite for tests that give each provider its own store.
+struct StoreFixture {
+    let name: String
+    let defaults: UserDefaults
+    init() {
+        name = FileManager.default.temporaryDirectory.appendingPathComponent("provider-service-tests-\(UUID().uuidString)").path
+        defaults = UserDefaults(suiteName: name)!
+    }
+    func clean() {
+        defaults.removePersistentDomain(forName: name)
+        try? FileManager.default.removeItem(atPath: name + ".plist")
+    }
+}
