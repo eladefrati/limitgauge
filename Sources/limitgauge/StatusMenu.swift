@@ -5,6 +5,7 @@ import LimitGaugeCore
 final class StatusMenu: NSObject, NSMenuDelegate {
     private let service: UsageService
     private let codexService: UsageService
+    private let grokService: UsageService
     private let item: NSStatusItem
     private let menu = NSMenu()
     private let warningDot = WarningDotView()
@@ -25,9 +26,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     // chord while the menu is open closes it the way any menu key equivalent would.
     private let shortcutCloseItem = NSMenuItem()
 
-    init(service: UsageService, codexService: UsageService, openSettings: @escaping () -> Void) {
+    init(service: UsageService, codexService: UsageService, grokService: UsageService,
+         openSettings: @escaping () -> Void) {
         self.service = service
         self.codexService = codexService
+        self.grokService = grokService
         self.openSettings = openSettings
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -73,8 +76,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         shortcutCloseItem.keyEquivalentModifierMask = shortcut?.menuModifiers ?? []
         rebuild()
         // Cached rows are already on screen; a stale snapshot refreshes behind them (ADR-0002).
-        service.refresh(.menuOpen)
-        codexService.refresh(.menuOpen)
+        for service in [service, codexService, grokService] { service.refresh(.menuOpen) }
     }
 
     func menuDidClose(_ menu: NSMenu) {
@@ -103,9 +105,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         replaceContent(with: contentItems(now: now))
         viewToggleItem.title = Settings.compactView ? "Detailed view" : "Compact view"
 
-        refreshItem.view = MenuRows.action("Refresh", enabled: !service.isRefreshing && !codexService.isRefreshing) { [weak self] in
-            self?.service.refresh(.refreshRow)
-            self?.codexService.refresh(.refreshRow)
+        let services = [service, codexService, grokService]
+        refreshItem.view = MenuRows.action("Refresh", enabled: !services.contains(where: \.isRefreshing)) {
+            for service in services { service.refresh(.refreshRow) }
         }
     }
 
@@ -184,20 +186,29 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             }
         }
         items.append(.separator())
-        items.append(providerHeader("Codex", service: codexService, now: now))
-        if let snapshot = codexService.snapshot {
-            for limit in snapshot.limits {
-                items.append(MenuRows.limit(limit, state: Settings.codexThresholds.state(of: limit, at: now), now: now,
-                                            color: Settings.codexColor.color))
-            }
+        items += providerSection("Codex", service: codexService, thresholds: Settings.codexThresholds,
+                                 color: Settings.codexColor.color, now: now)
+        items.append(.separator())
+        items += providerSection("Grok", service: grokService, thresholds: Settings.grokThresholds,
+                                 color: Settings.grokColor.color, now: now)
+        return items
+    }
+
+    /// A provider whose limits arrive as a plain list: its header, one row per limit, and its
+    /// problem, if any, under the last good rows.
+    private func providerSection(_ name: String, service: UsageService, thresholds: WarningThresholds,
+                                 color: NSColor, now: Date) -> [NSMenuItem] {
+        var items = [providerHeader(name, service: service, now: now)]
+        for limit in service.snapshot?.limits ?? [] {
+            items.append(MenuRows.limit(limit, state: thresholds.state(of: limit, at: now), now: now, color: color))
         }
-        if let problem = codexService.problem {
+        if let problem = service.problem {
             items.append(MenuRows.message(problem.message))
         }
         return items
     }
 
-    /// Three weekly bars, one per quota: Claude across all models, Fable alone, Codex.
+    /// Four weekly bars, one per quota: Claude across all models, Fable alone, Codex, Grok.
     private func compactItems(now: Date) -> [NSMenuItem] {
         let aggregate = service.snapshot?.limit(.weeklyAll)
         let fable = service.snapshot?.limits.first {
@@ -212,7 +223,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             ], thresholds: Settings.thresholds, service: service, now: now),
             CompactUsageRow.item(title: "Codex", readings: [
                 .init(name: "", limit: codexService.snapshot?.codexWeeklyLimit, color: Settings.codexColor.color)
-            ], thresholds: Settings.codexThresholds, service: codexService, now: now)
+            ], thresholds: Settings.codexThresholds, service: codexService, now: now),
+            CompactUsageRow.item(title: "Grok", readings: [
+                .init(name: "", limit: grokService.snapshot?.limit(GrokUsageReader.weeklyKind), color: Settings.grokColor.color)
+            ], thresholds: Settings.grokThresholds, service: grokService, now: now)
         ]
     }
 
@@ -247,7 +261,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let thresholds = Settings.thresholds
         let claudeReset = service.snapshot.flatMap { thresholds.earliestPastReset(in: $0, at: now) }
         let codexReset = codexService.snapshot.flatMap { Settings.codexThresholds.earliestPastReset(in: $0, at: now) }
-        let reset = [claudeReset, codexReset].compactMap { $0 }.min()
+        let grokReset = grokService.snapshot.flatMap { Settings.grokThresholds.earliestPastReset(in: $0, at: now) }
+        let reset = [claudeReset, codexReset, grokReset].compactMap { $0 }.min()
         warningDot.isHidden = !(reset != nil && Settings.showsWarningDot)
 
         redrawAtPastReset?.invalidate()

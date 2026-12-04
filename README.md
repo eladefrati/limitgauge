@@ -4,25 +4,29 @@
 	<img src="docs/images/menu-warning.png" width="324" alt="The limitgauge menu: plan, current session, this week, and Fable this week with reset times, credits, and the week by surface. Fable this week is past its threshold, so its bar is red and the icon has a red dot.">
 </p>
 
-limitgauge shows your Claude and Codex plan usage limits in the macOS menu bar. The Claude
+limitgauge shows your Claude, Codex, and Grok plan usage limits in the macOS menu bar. The Claude
 section shows the current session, this week, and the weekly model limit, each with its reset
 time, plus credits and the split across Claude Code, chats, and Cowork. These are the same
 numbers as the Usage page in claude.ai settings. The Codex section shows the quota windows
-reported for your signed-in account, with their percentages and reset times.
+reported for your signed-in account, with their percentages and reset times. The Grok section
+shows the weekly usage from the Grok Bot app's Usage & billing page.
 
 When a limit passes a threshold you set, limitgauge sends a notification and puts a red dot on
 its icon. It reads the sign-in that Claude Code already keeps in your Keychain, so you have
 nothing to configure and no token to paste. For Codex, it asks the local Codex CLI app server
-for the limits of the account already signed in with ChatGPT. Each provider has its own
-cached readings, update time, and failure message.
+for the limits of the account already signed in with ChatGPT. For Grok, it uses the sign-in
+that Cursor already keeps on this Mac. Each provider has its own cached readings, update time,
+and failure message.
 
-limitgauge is unofficial and not affiliated with Anthropic or OpenAI.
+limitgauge is unofficial and not affiliated with Anthropic, OpenAI, Cursor, or xAI.
 
 ## Why limitgauge
 
 The Claude reader never raises a Keychain dialog, never refreshes or rewrites Claude Code's
 sign-in, and calls only two read-only endpoints on `api.anthropic.com`. The Codex reader uses
-its documented local app-server protocol and never handles a Codex token itself. In the
+its documented local app-server protocol and never handles a Codex token itself. The Grok
+reader never refreshes Cursor's sign-in, writes nothing beside Cursor's files, and calls one
+read-only endpoint on `api2.cursor.sh`. In the
 background, each provider checks hourly while its limits are far from their thresholds and
 every 10 minutes when one gets close.
 
@@ -32,7 +36,9 @@ every 10 minutes when one gets close.
 - Xcode 26, or its command line tools.
 - Claude Code, signed in with your Claude subscription on this Mac, for Claude usage.
 - Codex CLI, signed in with ChatGPT on this Mac, for Codex usage. API-key billing is not the
-  subscription quota shown here. Either provider can work while the other is unavailable.
+  subscription quota shown here.
+- Cursor, signed in on this Mac with the account your Grok Bot plan is on, for Grok usage.
+  Each provider works while the others are unavailable.
 
 ## Install
 
@@ -61,7 +67,7 @@ something outside limitgauge changed, most likely how Claude Code stores the ite
 
 ## Read your limits
 
-- Click the icon. The menu shows separate Claude and Codex sections with their plan, last
+- Click the icon. The menu shows separate Claude, Codex, and Grok sections with their plan, last
   successful update time, limits, and reset times. Claude also shows credits and the week by
   surface.
 - limitgauge fetches new numbers when you open the menu, if the last fetch is more than two
@@ -73,6 +79,8 @@ something outside limitgauge changed, most likely how Claude Code stores the ite
 - Codex shows the windows and buckets actually returned by the service, labeled by duration.
   A missing window is not treated as 0%. If a refresh fails, the last readings remain visible
   with their age and the error; expired windows show as unknown until refreshed.
+- Grok shows one weekly limit. If Cursor's sign-in has expired, the menu asks you to open
+  Cursor, which renews it; limitgauge never renews it itself.
 - If the session limit comes back in a shape limitgauge can't read, **Current session** shows a
   dash and "Couldn't read this limit" until a fetch reads it.
 
@@ -92,8 +100,9 @@ Choose **Settings…** from the menu to set:
 
 - a warning threshold for each Claude limit, in percent,
 - a separate **Codex limits** threshold, applied to each reported Codex window,
+- a separate **Grok limit** threshold for the weekly Grok limit,
 - a custom global **Menu shortcut** to open or close the menu: click Record shortcut and press your combination with Command, Control, or Option; Escape cancels and Clear removes it (no Accessibility permission needed),
-- **Detailed** or **Compact** view (compact shows three weekly bars: Claude across all models, Fable alone, and Codex; hover for reset times and update details). Press Tab while the menu is open to switch views without visiting Settings,
+- **Detailed** or **Compact** view (compact shows four weekly bars: Claude across all models, Fable alone, Codex, and Grok; hover for reset times and update details). Press Tab while the menu is open to switch views without visiting Settings,
 - a separate Fable color for the overlaid weekly limit,
 - a bar color for each provider: pastel Blue, Teal, Green, Amber, Purple, and Pink, plus Black, Gray, and Light gray (warnings stay red),
 - whether limitgauge sends notifications,
@@ -145,14 +154,31 @@ not logged or cached.
 See the [official app-server documentation](https://learn.chatgpt.com/docs/app-server) and
 [ADR-0007](docs/adr/0007-codex-usage.md).
 
+### Grok usage
+
+Grok Bot bills through your Cursor account, and the Grok Bot app keeps its own sign-in
+encrypted behind the Keychain. limitgauge does not touch that one. It reads the access token
+that Cursor keeps in its settings database,
+`~/Library/Application Support/Cursor/User/globalStorage/state.vscdb`, and sends one request
+to `https://api2.cursor.sh/aiserver.v1.DashboardService/GetSandUsageStatus`, the call behind
+the Grok Bot app's Usage & billing page. It keeps the weekly percentage, its reset time, and
+the plan name, and discards the rest of the response.
+
+The read never refreshes the token and never writes to Cursor's files. If Cursor rejects the
+token, limitgauge reads it once more in case Cursor has just renewed it, then asks you to open
+Cursor. Neither the endpoint nor the token's location is documented by Cursor, so either can
+change without notice; the menu then shows an error and the last reading with its age. See
+[ADR-0008](docs/adr/0008-grok-usage.md).
+
 ## What limitgauge stores
 
 In its preferences, under `io.github.eladefrati.limitgauge`, limitgauge keeps its settings, the
 last usage numbers, your plan name, and a record of the warnings it sent. The profile response
 also holds your account email. limitgauge keeps only the plan name from it. Codex's account
-identifier and other response metadata are discarded. Codex readings and warning records use
-separate preference keys, preserving the existing Claude cache and warnings. limitgauge does
-not cache raw responses.
+identifier and other response metadata are discarded, as is everything in Cursor's response
+but the weekly percentage, reset time, and plan name. Codex and Grok readings and warning
+records use separate preference keys, preserving the existing Claude cache and warnings.
+limitgauge does not cache raw responses and never stores Cursor's token.
 
 limitgauge logs failures to the macOS unified log, never the token or a response body. To watch
 the log, run `make log`.

@@ -34,7 +34,8 @@ public enum RefreshOutcome: Equatable, Sendable {
 
 /// Keeps one provider's usage current and warns about it. Both sources share caching,
 /// persistence, headroom pacing, failure backoff and delivery tracking. Claude retains its
-/// read-only token/retry sequence; Codex delegates account access to its local app server.
+/// read-only token/retry sequence; Codex delegates account access to its local app server,
+/// and Grok's reader owns its own read of Cursor's sign-in.
 /// Callers say why they want a refresh and read the state; they never sequence the work.
 @MainActor
 public final class UsageService {
@@ -76,7 +77,8 @@ public final class UsageService {
 
     private enum Source {
         case claude(TokenReader, any UsageFetching)
-        case codex(@Sendable () async throws(CodexUsageError) -> CodexUsageReading)
+        case codex(@Sendable () async throws(CodexUsageError) -> ProviderReading)
+        case grok(@Sendable () async throws(GrokUsageError) -> ProviderReading)
     }
     private let source: Source
     private let store: SnapshotStore
@@ -106,6 +108,17 @@ public final class UsageService {
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.init(source: .codex(readCodex), store: store, delivery: delivery,
+                  thresholds: thresholds, now: now)
+    }
+
+    public convenience init(
+        readGrok: @escaping @Sendable () async throws(GrokUsageError) -> ProviderReading,
+        store: SnapshotStore,
+        delivery: any WarningDelivery,
+        thresholds: @escaping @MainActor () -> WarningThresholds,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.init(source: .grok(readGrok), store: store, delivery: delivery,
                   thresholds: thresholds, now: now)
     }
 
@@ -181,16 +194,15 @@ public final class UsageService {
                 }
             case .codex(let read):
                 do throws(CodexUsageError) {
-                    let reading = try await read()
-                    snapshot = reading.snapshot
-                    store.save(snapshot: reading.snapshot)
-                    if let plan = reading.plan {
-                        let fetched = FetchedPlan(plan: plan, fetchedAt: reading.snapshot.fetchedAt)
-                        fetchedPlan = fetched
-                        store.save(plan: fetched)
-                    }
+                    keep(try await read())
                 } catch {
                     throw RefreshFailure(problem: .codex(error), logDescription: "Codex: \(error)")
+                }
+            case .grok(let read):
+                do throws(GrokUsageError) {
+                    keep(try await read())
+                } catch {
+                    throw RefreshFailure(problem: .grok(error), logDescription: "Grok: \(error)")
                 }
             }
             failures = nil
@@ -207,6 +219,16 @@ public final class UsageService {
         inFlight = nil
         onChange?()
         return outcome
+    }
+
+    private func keep(_ reading: ProviderReading) {
+        snapshot = reading.snapshot
+        store.save(snapshot: reading.snapshot)
+        if let plan = reading.plan {
+            let fetched = FetchedPlan(plan: plan, fetchedAt: reading.snapshot.fetchedAt)
+            fetchedPlan = fetched
+            store.save(plan: fetched)
+        }
     }
 
     /// ADR-0001: read the token; on 401 re-read once and retry once if it changed. Stores the

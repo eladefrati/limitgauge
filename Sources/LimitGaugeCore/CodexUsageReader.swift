@@ -1,8 +1,9 @@
 import Foundation
 import Darwin
 
-/// The read-only Codex usage view returned by the local Codex app server.
-public struct CodexUsageReading: Sendable {
+/// One reading from a provider that reports its limits and plan together: Codex's local app
+/// server, or Cursor's service for Grok.
+public struct ProviderReading: Sendable {
     public var snapshot: UsageSnapshot
     public var plan: Plan?
 
@@ -11,6 +12,8 @@ public struct CodexUsageReading: Sendable {
         self.plan = plan
     }
 }
+
+public typealias CodexUsageReading = ProviderReading
 
 /// Failures that are safe to show without revealing an app-server response.
 public enum CodexUsageError: Error, Equatable, Sendable {

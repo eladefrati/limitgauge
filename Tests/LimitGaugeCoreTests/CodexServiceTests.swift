@@ -109,16 +109,3 @@ private let codexTime = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(try JSONDecoder().decode(RateLimit.self, from: data).title == "Current session")
     }
 }
-
-private struct StoreFixture {
-    let name: String
-    let defaults: UserDefaults
-    init() {
-        name = FileManager.default.temporaryDirectory.appendingPathComponent("codex-service-tests-\(UUID().uuidString)").path
-        defaults = UserDefaults(suiteName: name)!
-    }
-    func clean() {
-        defaults.removePersistentDomain(forName: name)
-        try? FileManager.default.removeItem(atPath: name + ".plist")
-    }
-}

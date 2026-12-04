@@ -78,6 +78,11 @@ enum Settings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "codexColor") }
     }
 
+    static var grokColor: BarColor {
+        get { UserDefaults.standard.string(forKey: "grokColor").flatMap(BarColor.init(rawValue:)) ?? .blue }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "grokColor") }
+    }
+
     private static let iconKey = "icon"
     private static let hideWarningDotKey = "hideWarningDot"
     private static let notificationsDisabledKey = "notificationsDisabled"
@@ -120,4 +125,17 @@ enum Settings {
         return WarningThresholds(session: value, weeklyAll: value, weeklyScoped: value)
     }
 
+    /// Grok reports one weekly limit.
+    static var grokWarningThreshold: Int {
+        get {
+            let value = UserDefaults.standard.object(forKey: "grokWarningThreshold") as? Int ?? 80
+            return min(max(value, 1), 100)
+        }
+        set { UserDefaults.standard.set(min(max(newValue, 1), 100), forKey: "grokWarningThreshold") }
+    }
+
+    static var grokThresholds: WarningThresholds {
+        let value = grokWarningThreshold
+        return WarningThresholds(session: value, weeklyAll: value, weeklyScoped: value)
+    }
 }

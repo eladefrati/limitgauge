@@ -17,6 +17,7 @@ public enum ResetText {
         switch limit.kind {
         case .weeklyAll, .weeklyScoped: break
         case .other(let identity) where identity.hasPrefix("codex:") && identity.hasSuffix(":10080"): break
+        case GrokUsageReader.weeklyKind: break
         default: return nil
         }
         let seconds = limit.resetsAt.timeIntervalSince(now)

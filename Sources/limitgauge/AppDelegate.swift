@@ -5,9 +5,11 @@ import LimitGaugeCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var service: UsageService!
     private var codexService: UsageService!
+    private var grokService: UsageService!
     private var statusMenu: StatusMenu!
     private var poller: Poller!
     private var codexPoller: Poller!
+    private var grokPoller: Poller!
     private var settingsWindow: SettingsWindow!
     private var shortcut: GlobalShortcut!
     private let notifier = Notifier()
@@ -30,7 +32,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             delivery: notifier,
             thresholds: { Settings.codexThresholds }
         )
+        grokService = UsageService(
+            readGrok: { () async throws(GrokUsageError) -> ProviderReading in
+                try await GrokUsageReader().read()
+            },
+            store: SnapshotStore(namespace: "grok"),
+            delivery: notifier,
+            thresholds: { Settings.grokThresholds }
+        )
         codexPoller = Poller { [weak self] in self?.codexService.refresh(.poll) }
+        grokPoller = Poller { [weak self] in self?.grokService.refresh(.poll) }
         poller = Poller { [weak self] in self?.service.refresh(.poll) }
         shortcut = GlobalShortcut { [weak self] in self?.statusMenu?.toggleMenu() }
         shortcut.apply(Settings.keyboardShortcut)
@@ -41,20 +52,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onChange: { [weak self] in
                 self?.service.reevaluateWarnings()
                 self?.codexService.reevaluateWarnings()
+                self?.grokService.reevaluateWarnings()
             }
         )
-        statusMenu = StatusMenu(service: service, codexService: codexService) { [weak self] in self?.settingsWindow.show() }
+        statusMenu = StatusMenu(service: service, codexService: codexService, grokService: grokService) { [weak self] in
+            self?.settingsWindow.show()
+        }
         statusMenu.onTrackingChange = { [weak self] tracking in self?.shortcut.setMenuTracking(tracking) }
         statusMenu.onViewModeChange = { [weak self] in self?.settingsWindow.reloadIfVisible() }
         service.onChange = { [weak self] in self?.serviceChanged() }
         codexService.onChange = { [weak self] in self?.serviceChanged() }
+        grokService.onChange = { [weak self] in self?.serviceChanged() }
 
         service.refresh(.launch)
         codexService.refresh(.launch)
+        grokService.refresh(.launch)
         Task {
             if await notifier.requestAuthorizationIfEnabled() {
                 service.reevaluateWarnings()
                 codexService.reevaluateWarnings()
+                grokService.reevaluateWarnings()
             }
         }
     }
@@ -67,5 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu.updateIconAndOpenRows()
         poller.schedule(at: service.nextPoll)
         codexPoller.schedule(at: codexService.nextPoll)
+        grokPoller.schedule(at: grokService.nextPoll)
     }
 }

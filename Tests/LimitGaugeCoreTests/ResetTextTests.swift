@@ -13,6 +13,7 @@ import Testing
         #expect(caption(46, 72) == "~18%/day · resets in 3d")
         #expect(caption(73, 36, .weeklyScoped) == "~18%/day · resets in 1d 12h")
         #expect(caption(73, 8, .other("codex:codex:10080")) == "27% left · resets in 8h")
+        #expect(caption(46, 72, GrokUsageReader.weeklyKind) == "~18%/day · resets in 3d")
         #expect(caption(73, 24) == "~27%/day · resets in 1d")
         #expect(caption(99, 72) == "<1%/day · resets in 3d")
         #expect(caption(100, 72) == "~0%/day · resets in 3d")

@@ -21,6 +21,7 @@ public enum UsageProblem: Equatable, Sendable {
     case server(Int)
     case decoding
     case codex(CodexUsageError)
+    case grok(GrokUsageError)
 
     public var message: String {
         switch self {
@@ -41,6 +42,11 @@ public enum UsageProblem: Equatable, Sendable {
         case .codex(.timedOut): return "Codex usage took too long. Refresh to try again."
         case .codex(.unavailable): return "Could not read Codex usage. Check your connection and Codex sign-in."
         case .codex(.invalidResponse): return "Codex usage response could not be read. Try updating Codex CLI."
+        case .grok(.notInstalled): return "Install Cursor and sign in to see Grok usage."
+        case .grok(.notSignedIn): return "Sign in to Cursor to see Grok usage."
+        case .grok(.tokenRejected): return "Open Cursor to refresh its sign-in, then refresh."
+        case .grok(.unavailable): return "Could not reach Cursor for Grok usage."
+        case .grok(.invalidResponse): return "Grok usage response could not be read."
         }
     }
 
@@ -50,6 +56,8 @@ public enum UsageProblem: Equatable, Sendable {
         switch self {
         case .codex(.notInstalled), .codex(.notSignedIn): return .needsUser
         case .codex(.timedOut), .codex(.unavailable), .codex(.invalidResponse): return .transient
+        case .grok(.notInstalled), .grok(.notSignedIn), .grok(.tokenRejected): return .needsUser
+        case .grok(.unavailable), .grok(.invalidResponse): return .transient
         case .offline, .decoding: return .transient
         case .server(429): return .rateLimited
         case .server: return .transient

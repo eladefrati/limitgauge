@@ -16,6 +16,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let weekField = NSTextField()
     private let scopedField = NSTextField()
     private let codexField = NSTextField()
+    private let grokField = NSTextField()
     private let notifications = NSButton(checkboxWithTitle: "Notify when a limit passes its threshold", target: nil, action: nil)
     private let permissionNote = NSTextField(wrappingLabelWithString: "")
     private let openSystemSettings = NSButton(title: "Open Notification Settings", target: nil, action: nil)
@@ -32,6 +33,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
     private lazy var codexColors = ColorPicker(label: "Codex color", selection: Settings.codexColor) { [weak self] color in
         Settings.codexColor = color
+        self?.onChange()
+    }
+    private lazy var grokColors = ColorPicker(label: "Grok color", selection: Settings.grokColor) { [weak self] color in
+        Settings.grokColor = color
         self?.onChange()
     }
     private let launch = NSButton(checkboxWithTitle: "Launch at login", target: nil, action: nil)
@@ -68,6 +73,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             [label("This week", secondary: true), percentRow(weekField)],
             [scopedLabel, percentRow(scopedField)],
             [label("Codex limits"), percentRow(codexField)],
+            [label("Grok limit"), percentRow(grokField)],
             [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
             [label("Notifications"), notifications],
             [NSGridCell.emptyContentView, permissionNote],
@@ -79,6 +85,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             [label("Claude color"), claudeColors],
             [label("Fable color"), fableColors],
             [label("Codex color"), codexColors],
+            [label("Grok color"), grokColors],
             [NSGridCell.emptyContentView, label("Warnings always turn red.", secondary: true)],
             [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
             [label("Menu shortcut"), shortcutRecorder],
@@ -88,11 +95,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         grid.columnSpacing = 12
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 0).width = 150
-        for row in [1, 7, 11, 14, 19] { grid.row(at: row).height = 4 }
+        for row in [1, 8, 12, 15, 21] { grid.row(at: row).height = 4 }
         scopedLabel.font = .systemFont(ofSize: 13)
         self.grid = grid
 
-        for field in [sessionField, weekField, scopedField, codexField] {
+        for field in [sessionField, weekField, scopedField, codexField, grokField] {
             field.target = self
             field.action = #selector(thresholdChanged)
         }
@@ -179,10 +186,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         weekField.integerValue = t.weeklyAll
         scopedField.integerValue = t.weeklyScoped
         codexField.integerValue = Settings.codexWarningThreshold
+        grokField.integerValue = Settings.grokWarningThreshold
         viewMode.selectItem(at: Settings.compactView ? 1 : 0)
         claudeColors.selection = Settings.claudeColor
         fableColors.selection = Settings.fableColor
         codexColors.selection = Settings.codexColor
+        grokColors.selection = Settings.grokColor
         notifications.state = Settings.notificationsEnabled ? .on : .off
         iconPopup.selectItem(at: Settings.Icon.allCases.firstIndex(of: Settings.icon) ?? 0)
         dot.state = Settings.showsWarningDot ? .on : .off
@@ -216,6 +225,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             weeklyScoped: clamp(scopedField.integerValue)
         )
         Settings.codexWarningThreshold = clamp(codexField.integerValue)
+        Settings.grokWarningThreshold = clamp(grokField.integerValue)
         load()
         onChange()
     }
