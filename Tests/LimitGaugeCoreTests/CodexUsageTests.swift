@@ -20,6 +20,13 @@ import Testing
         #expect(reading.plan?.rateLimitTier == "pro")
     }
 
+    @Test func windowMinutesReadsOnlyCodexKinds() {
+        #expect(CodexUsageReader.windowMinutes(of: .other("codex:codex:10080")) == 10080)
+        #expect(CodexUsageReader.windowMinutes(of: .other("codex:team:300")) == 300)
+        #expect(CodexUsageReader.windowMinutes(of: .other("grok:weekly")) == nil)
+        #expect(CodexUsageReader.windowMinutes(of: .weeklyAll) == nil)
+    }
+
     @Test func usesBackwardCompatibleSingleBucket() throws {
         let reading = try CodexUsageReader.decode(Data("""
         {"id":2,"result":{"rateLimits":{"limitId":"codex","limitName":"Codex","primary":{"usedPercent":0,"windowDurationMins":15,"resetsAt":1893456000},"secondary":null}}}

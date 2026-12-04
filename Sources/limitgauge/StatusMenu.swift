@@ -3,7 +3,7 @@ import LimitGaugeCore
 
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
-    private let service: UsageService
+    private let providers: [Provider]
     private let item: NSStatusItem
     private let menu = NSMenu()
     private let warningDot = WarningDotView()
@@ -11,6 +11,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private var isOpen = false
     private var redrawAtPastReset: Timer?
     private var wakeObserver: NSObjectProtocol?
+    /// Sections the user opened. Kept across menu closes while the app runs; empty at launch.
+    private var expanded: Set<Provider.ID> = []
 
     // The footer is built once and kept. Removing and re-adding standard items while the
     // menu is open leaves AppKit's layout stale: a blank row under Quit, and Settings
@@ -19,8 +21,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let updatedItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let refreshItem = NSMenuItem()
 
-    init(service: UsageService, openSettings: @escaping () -> Void) {
-        self.service = service
+    init(providers: [Provider], openSettings: @escaping () -> Void) {
+        self.providers = providers
         self.openSettings = openSettings
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -57,8 +59,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         isOpen = true
         rebuild()
         // Cached rows are already on screen; a stale snapshot refreshes behind them (ADR-0002).
-        service.refresh(.menuOpen)
+        for provider in enabled { provider.service.refresh(.menuOpen) }
     }
+
+    private var enabled: [Provider] { providers.filter { $0.isEnabled() } }
 
     func menuDidClose(_ menu: NSMenu) {
         isOpen = false
@@ -78,15 +82,19 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let now = Date()
         replaceContent(with: contentItems(now: now))
 
-        if service.isRefreshing {
+        let shown = enabled
+        let refreshing = shown.contains { $0.service.isRefreshing }
+        // One line for every provider: the oldest update is the one worth knowing.
+        if refreshing {
             updatedItem.title = "Updating\u{2026}"
-        } else if let snapshot = service.snapshot {
-            updatedItem.title = "Updated \(ResetText.ago(snapshot.fetchedAt, now: now))"
+        } else if let oldest = shown.compactMap({ $0.service.snapshot?.fetchedAt }).min() {
+            updatedItem.title = "Updated \(ResetText.ago(oldest, now: now))"
         } else {
             updatedItem.title = "No data yet"
         }
-        refreshItem.view = MenuRows.action("Refresh", enabled: !service.isRefreshing) { [weak self] in
-            self?.service.refresh(.refreshRow)
+        refreshItem.view = MenuRows.action("Refresh", enabled: !refreshing) { [weak self] in
+            guard let self else { return }
+            for provider in self.enabled { provider.service.refresh(.refreshRow) }
         }
     }
 
@@ -95,7 +103,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private func replaceContent(with items: [NSMenuItem]) {
         let current = Array(menu.items.prefix { $0 !== footerSeparator })
         let sameShape = current.count == items.count
-            && zip(current, items).allSatisfy { $0.isSeparatorItem == $1.isSeparatorItem }
+            && zip(current, items).allSatisfy { $0.isSeparatorItem == $1.isSeparatorItem && $0.isEnabled == $1.isEnabled }
         if sameShape {
             for (old, new) in zip(current, items) where !old.isSeparatorItem {
                 let view = new.view
@@ -112,55 +120,85 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     private func contentItems(now: Date) -> [NSMenuItem] {
         var items: [NSMenuItem] = []
-        let thresholds = Settings.thresholds
-
-        if let plan = service.plan {
-            items.append(MenuRows.keyValue("Plan", plan.displayName, quiet: true))
-            items.append(.separator())
-        }
-
-        if let problem = service.problem, service.snapshot == nil {
-            items.append(MenuRows.message(problem.message))
-        }
-
-        if let snapshot = service.snapshot {
-            for limit in snapshot.limits {
-                items.append(MenuRows.limit(limit, state: thresholds.state(of: limit, at: now), now: now))
-            }
-
-            var extras: [NSMenuItem] = []
-            if let cloud = snapshot.cloudCredits {
-                let value = "\(Money.format(cloud.remainingDollars)) of \(Money.format(cloud.limitDollars)) left"
-                let detail = cloud.resetsAt.map { ResetText.expires(at: $0) }
-                extras.append(MenuRows.keyValue("Cloud session credits", value, detail: detail))
-            }
-            if let credits = snapshot.usageCredits {
-                var value = "\(Money.format(credits.used, currency: credits.currency)) used"
-                if let balance = credits.balance {
-                    value += ", \(Money.format(balance, currency: credits.currency)) balance"
-                }
-                extras.append(MenuRows.keyValue("Usage credits", value))
-            }
-            if let resets = snapshot.limitResets, resets.ineligibleReason == nil {
-                let value = resets.grants.isEmpty ? "No resets right now" : resets.grants.joined(separator: ", ")
-                extras.append(MenuRows.keyValue("Limit resets", value))
-            }
-            if !extras.isEmpty {
-                items.append(.separator())
-                items.append(contentsOf: extras)
-            }
-
-            if let breakdown = snapshot.weeklyBreakdown, !breakdown.isEmpty {
-                items.append(.separator())
-                items.append(MenuRows.breakdown(breakdown))
-            }
-
-            if let problem = service.problem {
-                items.append(.separator())
-                items.append(MenuRows.message(problem.message))
-            }
+        for provider in enabled {
+            if !items.isEmpty { items.append(.separator()) }
+            items.append(contentsOf: section(provider, now: now))
         }
         return items
+    }
+
+    /// A provider's heading and its weekly limits; the rest only while the section is open.
+    private func section(_ provider: Provider, now: Date) -> [NSMenuItem] {
+        let service = provider.service
+        let thresholds = provider.thresholds()
+        let isOpen = expanded.contains(provider.id)
+        let limits = service.snapshot?.limits ?? []
+        let weekly = limits.filter(Self.isWeekly)
+        let others = limits.filter { !Self.isWeekly($0) }
+        let extras = service.snapshot.map(extraGroups) ?? []
+        let hasMore = !others.isEmpty || !extras.isEmpty
+
+        var items = [MenuRows.heading(provider.name, plan: service.plan?.displayName,
+                                      chevron: hasMore ? (isOpen ? .expanded : .collapsed) : .none) { [weak self] in
+            self?.toggle(provider.id)
+        }]
+
+        guard service.snapshot != nil else {
+            if let problem = service.problem { items.append(MenuRows.message(problem.message)) }
+            return items
+        }
+        for limit in weekly + (isOpen ? others : []) {
+            items.append(MenuRows.limit(limit, state: thresholds.state(of: limit, at: now), now: now))
+        }
+        if isOpen {
+            for group in extras {
+                items.append(.separator())
+                items.append(contentsOf: group)
+            }
+        }
+        if let problem = service.problem {
+            items.append(.separator())
+            items.append(MenuRows.message(problem.message))
+        }
+        return items
+    }
+
+    /// Collapsed, a section shows its weekly limits. A Codex window shorter than a week waits
+    /// behind the chevron; every other limit is weekly.
+    private static func isWeekly(_ limit: RateLimit) -> Bool {
+        CodexUsageReader.windowMinutes(of: limit.kind).map { $0 >= 7 * 24 * 60 } ?? true
+    }
+
+    /// The rows below the limits, in groups between separators: credits, then the week by surface.
+    private func extraGroups(_ snapshot: UsageSnapshot) -> [[NSMenuItem]] {
+        var groups: [[NSMenuItem]] = []
+        var credits: [NSMenuItem] = []
+        if let cloud = snapshot.cloudCredits {
+            let value = "\(Money.format(cloud.remainingDollars)) of \(Money.format(cloud.limitDollars)) left"
+            let detail = cloud.resetsAt.map { ResetText.expires(at: $0) }
+            credits.append(MenuRows.keyValue("Cloud session credits", value, detail: detail))
+        }
+        if let usage = snapshot.usageCredits {
+            var value = "\(Money.format(usage.used, currency: usage.currency)) used"
+            if let balance = usage.balance {
+                value += ", \(Money.format(balance, currency: usage.currency)) balance"
+            }
+            credits.append(MenuRows.keyValue("Usage credits", value))
+        }
+        if let resets = snapshot.limitResets, resets.ineligibleReason == nil {
+            let value = resets.grants.isEmpty ? "No resets right now" : resets.grants.joined(separator: ", ")
+            credits.append(MenuRows.keyValue("Limit resets", value))
+        }
+        if !credits.isEmpty { groups.append(credits) }
+        if let breakdown = snapshot.weeklyBreakdown, !breakdown.isEmpty {
+            groups.append([MenuRows.breakdown(breakdown)])
+        }
+        return groups
+    }
+
+    private func toggle(_ id: Provider.ID) {
+        if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
+        if isOpen { rebuild() }
     }
 
     @objc private func showSettings() {
@@ -174,8 +212,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private func updateIcon() {
         item.button?.image = StatusIcon.image(for: Settings.icon)
         let now = Date()
-        let thresholds = Settings.thresholds
-        let reset = service.snapshot.flatMap { thresholds.earliestPastReset(in: $0, at: now) }
+        let reset = enabled.compactMap { provider in
+            provider.service.snapshot.flatMap { provider.thresholds().earliestPastReset(in: $0, at: now) }
+        }.min()
         warningDot.isHidden = !(reset != nil && Settings.showsWarningDot)
 
         redrawAtPastReset?.invalidate()

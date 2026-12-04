@@ -60,6 +60,40 @@ enum MenuRows {
         return item(stack(rows, spacing: 2))
     }
 
+    enum Chevron {
+        case none, collapsed, expanded
+    }
+
+    /// A provider's heading: its name and plan, with a chevron at the end of the row when it
+    /// has more to show. Clicking a row with a chevron runs `toggle` and keeps the menu open.
+    static func heading(_ name: String, plan: String?, chevron: Chevron, toggle: @escaping () -> Void) -> NSMenuItem {
+        let k = label(name, font: .systemFont(ofSize: 13))
+        k.textColor = .secondaryLabelColor
+        let v = label(plan ?? "", font: .systemFont(ofSize: 13))
+        v.textColor = .secondaryLabelColor
+        v.alignment = .right
+        v.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        let row = NSStackView(views: [k, NSView(), v])
+        row.orientation = .horizontal
+        k.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        if chevron != .none {
+            let c = ChevronView(expanded: chevron == .expanded)
+            c.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                c.widthAnchor.constraint(equalToConstant: 10),
+                c.heightAnchor.constraint(equalToConstant: 10),
+            ])
+            row.addArrangedSubview(c)
+            row.setCustomSpacing(5, after: v)
+        }
+        let content = stack([row], spacing: 2)
+        guard chevron != .none else { return item(content) }
+        let clickable = ToggleRowView(content: content, handler: toggle)
+        let heading = item(clickable)
+        heading.isEnabled = true
+        return heading
+    }
+
     static func breakdown(_ rows: [BreakdownRow]) -> NSMenuItem {
         let heading = label("This week by surface", font: .systemFont(ofSize: 11, weight: .medium))
         heading.textColor = .secondaryLabelColor
@@ -174,6 +208,73 @@ final class ActionRowView: NSView {
         guard hovered else { return }
         NSColor.labelColor.withAlphaComponent(0.1).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 5, yRadius: 5).fill()
+    }
+}
+
+/// A clickable row around a built row view: highlights on hover like the Refresh row and runs
+/// `handler` on click, keeping the menu open.
+final class ToggleRowView: NSView {
+    private let handler: () -> Void
+    private var hovered = false { didSet { needsDisplay = true } }
+
+    init(content: NSView, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(frame: content.frame)
+        addSubview(content)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        handler()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard hovered else { return }
+        NSColor.labelColor.withAlphaComponent(0.1).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 5, yRadius: 5).fill()
+    }
+}
+
+/// Points right while a section is collapsed and down while it is open.
+final class ChevronView: NSView {
+    private let expanded: Bool
+
+    init(expanded: Bool) {
+        self.expanded = expanded
+        super.init(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath()
+        if expanded {
+            path.move(to: NSPoint(x: 1.5, y: 3.5))
+            path.line(to: NSPoint(x: 5, y: 7))
+            path.line(to: NSPoint(x: 8.5, y: 3.5))
+        } else {
+            path.move(to: NSPoint(x: 3.5, y: 1.5))
+            path.line(to: NSPoint(x: 7, y: 5))
+            path.line(to: NSPoint(x: 3.5, y: 8.5))
+        }
+        path.lineWidth = 1.6
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        NSColor.secondaryLabelColor.setStroke()
+        path.stroke()
     }
 }
 

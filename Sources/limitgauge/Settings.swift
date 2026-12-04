@@ -27,6 +27,43 @@ enum Settings {
     private static let hideWarningDotKey = "hideWarningDot"
     private static let notificationsDisabledKey = "notificationsDisabled"
     private static let thresholdsKey = "thresholds"
+    private static let claudeDisabledKey = "claudeDisabled"
+    private static let codexEnabledKey = "codexEnabled"
+    private static let grokEnabledKey = "grokEnabled"
+    private static let codexThresholdKey = "codexThreshold"
+    private static let grokThresholdKey = "grokThreshold"
+    private static let defaultProviderThreshold = 80
+
+    static var claudeEnabled: Bool {
+        get { !UserDefaults.standard.bool(forKey: claudeDisabledKey) }
+        set { UserDefaults.standard.set(!newValue, forKey: claudeDisabledKey) }
+    }
+
+    /// Off by default: until it is turned on, limitgauge never starts Codex (ADR-0008).
+    static var codexEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: codexEnabledKey) }
+        set { UserDefaults.standard.set(newValue, forKey: codexEnabledKey) }
+    }
+
+    /// Off by default: until it is turned on, limitgauge never opens Cursor's database (ADR-0009).
+    static var grokEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: grokEnabledKey) }
+        set { UserDefaults.standard.set(newValue, forKey: grokEnabledKey) }
+    }
+
+    /// One threshold for every Codex window.
+    static var codexThresholds: WarningThresholds {
+        providerThresholds(UserDefaults.standard.object(forKey: codexThresholdKey) as? Int)
+    }
+
+    static var grokThresholds: WarningThresholds {
+        providerThresholds(UserDefaults.standard.object(forKey: grokThresholdKey) as? Int)
+    }
+
+    private static func providerThresholds(_ stored: Int?) -> WarningThresholds {
+        let value = stored ?? defaultProviderThreshold
+        return WarningThresholds(weeklyAll: value, weeklyScoped: value)
+    }
 
     static var icon: Icon {
         get { UserDefaults.standard.string(forKey: iconKey).flatMap(Icon.init(rawValue:)) ?? .hourglassCircle }

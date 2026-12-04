@@ -86,6 +86,13 @@ public struct CodexUsageReader: Sendable {
                                plan: planType.map(Plan.init(rateLimitTier:)))
     }
 
+    /// The window length, in minutes, of a limit this reader made; nil for any other limit.
+    public static func windowMinutes(of kind: RateLimit.Kind) -> Int? {
+        guard case .other(let raw) = kind, raw.hasPrefix("codex:"),
+              let minutes = raw.split(separator: ":").last else { return nil }
+        return Int(minutes)
+    }
+
     static func durationText(_ minutes: Int) -> String {
         if minutes % (24 * 60) == 0 {
             let days = minutes / (24 * 60)
