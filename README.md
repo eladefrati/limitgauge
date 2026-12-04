@@ -5,7 +5,7 @@
 </p>
 
 limitgauge shows your Claude, Codex, and Grok plan usage limits in the macOS menu bar. The Claude
-section shows the current session, this week, and the weekly model limit, each with its reset
+section shows this week and the weekly model limit, each with its reset
 time, plus credits and the split across Claude Code, chats, and Cowork. These are the same
 numbers as the Usage page in claude.ai settings. The Codex section shows the quota windows
 reported for your signed-in account, with their percentages and reset times. The Grok section
@@ -73,7 +73,6 @@ something outside limitgauge changed, most likely how Claude Code stores the ite
 - limitgauge fetches new numbers when you open the menu, if the last fetch is more than two
   minutes old. **Refresh** fetches at once.
 - A red dot on the icon means a limit is past its warning threshold.
-- For Claude, while no five-hour window is open, **Current session** shows 0% and no reset time.
 - Compact view shows only weekly bars; all existing warning checks remain active, including
   limits hidden by the compact layout.
 - Codex shows the windows and buckets actually returned by the service, labeled by duration.
@@ -81,8 +80,6 @@ something outside limitgauge changed, most likely how Claude Code stores the ite
   with their age and the error; expired windows show as unknown until refreshed.
 - Grok shows one weekly limit. If Cursor's sign-in has expired, the menu asks you to open
   Cursor, which renews it; limitgauge never renews it itself.
-- If the session limit comes back in a shape limitgauge can't read, **Current session** shows a
-  dash and "Couldn't read this limit" until a fetch reads it.
 
 Between fetches, limitgauge checks in the background only to send warnings. The closer a limit
 is to its threshold, the sooner the next check: every 60, 30, or 10 minutes. After a failed

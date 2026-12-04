@@ -12,7 +12,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var grid: NSGridView?
 
     private let scopedLabel = NSTextField(labelWithString: "Model this week")
-    private let sessionField = NSTextField()
     private let weekField = NSTextField()
     private let scopedField = NSTextField()
     private let codexField = NSTextField()
@@ -69,7 +68,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             [label("View"), viewMode],
             [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
             [label("Claude thresholds"), NSGridCell.emptyContentView],
-            [label("Current session", secondary: true), percentRow(sessionField)],
             [label("This week", secondary: true), percentRow(weekField)],
             [scopedLabel, percentRow(scopedField)],
             [label("Codex limits"), percentRow(codexField)],
@@ -95,11 +93,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         grid.columnSpacing = 12
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 0).width = 150
-        for row in [1, 8, 12, 15, 21] { grid.row(at: row).height = 4 }
+        for row in [1, 7, 11, 14, 20] { grid.row(at: row).height = 4 }
         scopedLabel.font = .systemFont(ofSize: 13)
         self.grid = grid
 
-        for field in [sessionField, weekField, scopedField, codexField, grokField] {
+        for field in [weekField, scopedField, codexField, grokField] {
             field.target = self
             field.action = #selector(thresholdChanged)
         }
@@ -182,7 +180,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let t = Settings.thresholds
         shortcutRecorder.load()
         scopedLabel.stringValue = scopedLimitName().map { "\($0) this week" } ?? "Model this week"
-        sessionField.integerValue = t.session
         weekField.integerValue = t.weeklyAll
         scopedField.integerValue = t.weeklyScoped
         codexField.integerValue = Settings.codexWarningThreshold
@@ -220,7 +217,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     @objc private func thresholdChanged() {
         Settings.thresholds = WarningThresholds(
-            session: clamp(sessionField.integerValue),
+            session: Settings.thresholds.session,
             weeklyAll: clamp(weekField.integerValue),
             weeklyScoped: clamp(scopedField.integerValue)
         )

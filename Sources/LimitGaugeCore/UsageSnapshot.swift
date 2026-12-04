@@ -143,19 +143,6 @@ public struct UsageSnapshot: Equatable, Sendable, Codable {
     public var codexWeeklyLimit: RateLimit? {
         limits.first { $0.kind == .other("codex:codex:10080") }
     }
-
-    /// The endpoint drops the session limit while no five-hour window is open, so the menu
-    /// shows the session at 0%. Not when a session element was there but unreadable: that
-    /// would be a confident 0% that never warns.
-    public var sessionIsIdle: Bool {
-        limit(.session) == nil && !sessionIsUnreadable
-    }
-
-    /// A session element was there but unreadable, and none was read: the menu shows the
-    /// session as unknown rather than hiding it.
-    public var sessionIsUnreadable: Bool {
-        limit(.session) == nil && (unreadableLimitKinds ?? []).contains("session")
-    }
 }
 
 public struct Plan: Equatable, Sendable, Codable {
@@ -194,7 +181,10 @@ public enum UsageDecoding {
         } catch {
             throw Error.malformedJSON
         }
-        guard let elements = raw.limits?.value, !elements.isEmpty else { throw Error.missingLimits }
+        guard let all = raw.limits?.value, !all.isEmpty else { throw Error.missingLimits }
+        // The session limit is not tracked: its element is skipped whether it reads or not,
+        // so it is never shown, never warned about and never reported as unreadable.
+        let elements = all.filter { $0.kind != "session" }
 
         var limits: [RateLimit] = []
         var unreadable: [String] = []
@@ -209,7 +199,8 @@ public enum UsageDecoding {
             let scopeName = l.scope?.model?.display_name ?? l.scope?.surface?.display_name
             limits.append(RateLimit(kind: .init(rawKind: kind), percent: percent, resetsAt: resetsAt, scopeName: scopeName))
         }
-        guard !limits.isEmpty else { throw Error.missingLimits }
+        // Empty is a reading only when nothing tracked came back, not when nothing could be read.
+        guard !limits.isEmpty || elements.isEmpty else { throw Error.missingLimits }
         if !unreadable.isEmpty {
             // Kinds are the endpoint's own enum strings, and problems name fields, never values:
             // no account data, so they are public.
