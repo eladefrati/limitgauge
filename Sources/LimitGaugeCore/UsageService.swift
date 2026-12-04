@@ -36,7 +36,7 @@ public enum RefreshOutcome: Equatable, Sendable {
 /// trigger, runs the whole sequence: read the provider, store the result, log a failure once,
 /// deliver due warnings, then tell the app. For Claude, the read is the token off the main
 /// actor, ADR-0001's one re-read on 401, and the plan with the token that worked; Codex reads
-/// through its own app server. Callers say why they want a refresh and read the state; they
+/// through its own app server, Grok with Cursor's sign-in. Callers say why they want a refresh and read the state; they
 /// never sequence any of that themselves.
 @MainActor
 public final class UsageService {
@@ -79,6 +79,8 @@ public final class UsageService {
     private enum Source {
         case claude(TokenReader, any UsageFetching)
         case codex(@Sendable () async throws(CodexUsageError) -> ProviderReading)
+        /// Told whether the read is a poll, so it can decline to resend a rejected token.
+        case grok(@Sendable (_ poll: Bool) async throws(GrokUsageError) -> ProviderReading)
     }
     private let source: Source
     private let store: SnapshotStore
@@ -108,6 +110,17 @@ public final class UsageService {
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.init(source: .codex(readCodex), store: store, delivery: delivery,
+                  thresholds: thresholds, now: now)
+    }
+
+    public convenience init(
+        readGrok: @escaping @Sendable (_ poll: Bool) async throws(GrokUsageError) -> ProviderReading,
+        store: SnapshotStore,
+        delivery: any WarningDelivery,
+        thresholds: @escaping @MainActor () -> WarningThresholds,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.init(source: .grok(readGrok), store: store, delivery: delivery,
                   thresholds: thresholds, now: now)
     }
 
@@ -186,6 +199,16 @@ public final class UsageService {
                     keep(try await read())
                 } catch {
                     throw RefreshFailure(problem: .codex(error), logDescription: "codex: \(error)")
+                }
+            case .grok(let read):
+                do throws(GrokUsageError) {
+                    keep(try await read(reason == .poll))
+                } catch .alreadyRejected {
+                    throw RefreshFailure(problem: .grok(.tokenRejected),
+                                         logDescription: "grok: token already rejected; poll sent no request",
+                                         pollSentNothing: true)
+                } catch {
+                    throw RefreshFailure(problem: .grok(error), logDescription: "grok: \(error)")
                 }
             }
             failures = nil
