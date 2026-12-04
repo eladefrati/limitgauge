@@ -119,8 +119,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func contentItems(now: Date) -> [NSMenuItem] {
+        let shown = enabled
+        guard !shown.isEmpty else {
+            return [MenuRows.message("No provider is on. Turn one on in Settings.")]
+        }
         var items: [NSMenuItem] = []
-        for provider in enabled {
+        for provider in shown {
             if !items.isEmpty { items.append(.separator()) }
             items.append(contentsOf: section(provider, now: now))
         }
