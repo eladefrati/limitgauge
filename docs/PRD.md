@@ -7,8 +7,8 @@ decisions behind it.
 
 limitgauge is a macOS menu bar app that shows the usage limits of a Claude subscription:
 the same numbers as the Usage page in claude.ai settings, one click away. It shows the plan,
-the current session limit, the weekly limit, the model-scoped weekly limit, when each resets,
-cloud session credits, usage credits, and how the week's usage splits across surfaces.
+the weekly limit, the model-scoped weekly limit, when each resets, cloud session credits,
+usage credits, and how the week's usage splits across surfaces.
 
 It reads the data from the account usage endpoint that Claude Code uses, authenticated
 with the token Claude Code keeps in the login Keychain. It never writes credentials, never
@@ -57,8 +57,7 @@ Field mapping, as observed on 2026-10-18:
 | Row | Source |
 |---|---|
 | Plan | `profile.organization.rate_limit_tier` (`default_claude_max_5x`) |
-| Current session | `usage.limits[kind=session]`: `percent`, `resets_at` |
-| This week | `usage.limits[kind=weekly_all]` |
+| This week | `usage.limits[kind=weekly_all]`: `percent`, `resets_at` |
 | Model week (Fable) | `usage.limits[kind=weekly_scoped]`, `scope.model.display_name` |
 | Cloud session credits | `usage.iguana_necktie`: `limit_dollars`, `remaining_dollars`, `resets_at` |
 | Usage credits | `usage.spend` (`balance`, `used`) |
@@ -70,7 +69,8 @@ and will be renamed. Every row outside `limits[]` decodes as optional: a renamed
 its row and the rest of the menu keeps working. A `limits[]` element that cannot be read is
 dropped, with a log line naming its kind and the failing fields. The endpoint is
 undocumented; only a missing or wholly unreadable `limits[]`, or invalid JSON, is an error
-(ADR-0001).
+(ADR-0001). A `session` element is skipped: the five-hour session limit is being phased out
+and is not shown (ADR-0007).
 
 ### Authentication
 
@@ -108,21 +108,17 @@ The icon is a user choice: `hourglass.circle` (default), `hourglass`, `drop.circ
 An `NSMenu` whose rows are custom views, in the order of the claude.ai Usage page:
 
 1. Plan name.
-2. Current session: progress bar, percent, "Resets in 2h 14m (7:00 PM)".
-3. This week: same.
-4. Model week: same, titled with the model's display name from the response.
-5. Cloud session credits: remaining of limit, expiry.
-6. Usage credits: used and balance.
-7. Limit resets: the grants, or "No resets right now".
-8. Weekly breakdown: percent per surface.
-9. Footer: "Updated 12 s ago", Refresh, Settings, Quit.
+2. This week: progress bar, percent, "Resets in 2d 14h (Sun 6:00 PM)".
+3. Model week: same, titled with the model's display name from the response.
+4. Cloud session credits: remaining of limit, expiry.
+5. Usage credits: used and balance.
+6. Limit resets: the grants, or "No resets right now".
+7. Weekly breakdown: percent per surface.
+8. Footer: "Updated 12 s ago", Refresh, Settings, Quit.
 
 A row whose field is missing from the response is hidden, not shown empty, with these
 exceptions:
 
-- The endpoint drops the session limit while no five-hour window is open. **Current
-  session** then shows 0% and no reset time.
-- A session limit that is there but unreadable shows a dash and "Couldn't read this limit".
 - A limit whose window has reset since the last fetch is unknown: a dash, an empty bar and
   "Reset since the last update" (ADR-0005).
 - The endpoint withholds the limit resets from limitgauge and says so in
@@ -139,7 +135,7 @@ Three triggers fetch usage; one snapshot serves them all.
 - **Menu open, and launch.** The menu shows the cached snapshot immediately. If the last
   fetch attempt, successful or not, is older than two minutes, a fetch starts in the
   background and the rows update in place when it lands, about 0.2 s later. Nothing the user
-  would act on changes faster than that, even in the five-hour window. Timing from the last
+  would act on changes faster than that. Timing from the last
   attempt means a failing endpoint is not asked again on every menu open.
 - **Refresh item.** Forces a fetch.
 - **Background poll.** Exists only to drive warnings. After every successful fetch, the app
@@ -172,7 +168,7 @@ startup.
 
 ### Warnings
 
-One threshold per limit, in percent. Defaults: session 80, week 85, model week 80. When a
+One threshold per limit, in percent. Defaults: week 85, model week 80. When a
 fetch shows a limit at or past its threshold, the app posts a macOS notification through
 `UNUserNotificationCenter` naming the limit, the percent and the reset time.
 
