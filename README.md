@@ -1,8 +1,7 @@
 # limitgauge
 
 <p align="center">
-	<img src="docs/images/menu-collapsed.png" width="324" align="top" alt="The limitgauge menu as it opens: the Claude heading with its plan and a chevron, this week and Fable this week with reset times, then the Updated line, Refresh, Settings, and Quit.">
-	<img src="docs/images/menu.png" width="324" align="top" alt="The limitgauge menu: a Claude section, opened, with its plan, this week and Fable this week with reset times, usage credits, and the week's usage by product, then the Updated line, Refresh, Settings, and Quit.">
+	<img src="docs/images/menu-collapsed.png" width="324" alt="The limitgauge menu as it opens: the Claude heading with its plan and a chevron, this week and Fable this week with reset times, then the Updated line, Refresh, Settings, and Quit.">
 </p>
 
 limitgauge shows your Claude plan's usage limits in the macOS menu bar. Click the icon to see
@@ -60,6 +59,10 @@ something outside limitgauge changed, most likely how Claude Code stores the ite
 ([ADR-0004](docs/adr/0004-read-credentials-through-security-cli.md)).
 
 ## Read your limits
+
+<p align="center">
+	<img src="docs/images/menu.png" width="324" alt="The limitgauge menu with the Claude section opened: its plan, this week and Fable this week with reset times, usage credits, and the week's usage by product, then the Updated line, Refresh, Settings, and Quit.">
+</p>
 
 - Click the icon. The menu has a section for each provider that is on, headed by its name and
   plan, with each weekly limit's percent and reset time.
