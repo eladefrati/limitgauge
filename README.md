@@ -21,9 +21,9 @@ limitgauge is unofficial and not affiliated with Anthropic.
 ## Why limitgauge
 
 limitgauge never raises a Keychain dialog, never refreshes or rewrites Claude Code's sign-in,
-and calls only two read-only endpoints on `api.anthropic.com`, except when Grok is on ([Codex
-and Grok](#codex-and-grok)). In the background, it checks hourly while your limits are far from
-their thresholds and every 10 minutes when one gets close.
+and calls only two read-only endpoints on `api.anthropic.com`. With Grok on, it calls one
+endpoint on Cursor's server ([Codex and Grok](#codex-and-grok)). In the background, it checks
+hourly while your limits are far from their thresholds and every 10 minutes when one gets close.
 
 ## Requirements
 
@@ -112,10 +112,10 @@ requests to two endpoints:
 | `/api/oauth/usage` | Your limits, credits, and the week's usage by product | On each fetch |
 | `/api/oauth/profile` | Your plan name | At most once a day |
 
-limitgauge makes no other network requests, except Grok's, when Grok is on ([Codex and
-Grok](#codex-and-grok)). It keeps the token in memory only and never writes it to disk or to the
-log. It never refreshes the token or changes the Keychain item. When the token expires, the menu
-tells you to run `claude` in a terminal, which signs you in again.
+limitgauge makes no other network requests for Claude. With Grok on, it calls Cursor's server
+([Codex and Grok](#codex-and-grok)). It keeps the token in memory only and never writes it to
+disk or to the log. It never refreshes the token or changes the Keychain item. When the token
+expires, the menu tells you to run `claude` in a terminal, which signs you in again.
 
 Neither endpoint is part of Anthropic's documented API. Anthropic can change or remove them
 without notice. Depending on the change, limitgauge then shows an error instead of numbers, or
