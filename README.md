@@ -1,13 +1,17 @@
 # limitgauge
 
 <p align="center">
-	<img src="docs/images/menu-warning.png" width="324" alt="The limitgauge menu: plan, current session, this week, and Fable this week with reset times, credits, and the week by surface. Fable this week is past its threshold, so its bar is red and the icon has a red dot.">
+	<img src="docs/images/menu-collapsed.png" width="324" align="top" alt="The limitgauge menu as it opens: the Claude heading with its plan and a chevron, this week and Fable this week with reset times, then the Updated line, Refresh, Settings, and Quit.">
+	<img src="docs/images/menu.png" width="324" align="top" alt="The limitgauge menu: a Claude section, opened, with its plan, this week and Fable this week with reset times, usage credits, and the week by surface, then the Updated line, Refresh, Settings, and Quit.">
 </p>
 
 limitgauge shows your Claude plan's usage limits in the macOS menu bar. Click the icon to see
-the current session, this week, and the weekly model limit, each with its reset time. The menu
-also shows your credits and how the week splits across Claude Code, chats, and Cowork. These
-are the same numbers as the Usage page in claude.ai settings.
+this week and the weekly model limit, each with its reset time. The menu also shows your
+credits and how the week splits across Claude Code, chats, and Cowork. These are the same
+numbers as the Usage page in claude.ai settings.
+
+It can also show your Codex limits and your weekly Grok Bot limit. Both are off until you turn
+them on in Settings.
 
 When a limit passes a threshold you set, limitgauge sends a notification and puts a red dot on
 its icon. It reads the sign-in that Claude Code already keeps in your Keychain, so you have
@@ -18,14 +22,17 @@ limitgauge is unofficial and not affiliated with Anthropic.
 ## Why limitgauge
 
 limitgauge never raises a Keychain dialog, never refreshes or rewrites Claude Code's sign-in,
-and calls only two read-only endpoints on `api.anthropic.com`. In the background, it checks
-hourly while your limits are far from their thresholds and every 10 minutes when one gets close.
+and calls only two read-only endpoints on `api.anthropic.com`, except when Grok is on ([Codex
+and Grok](#codex-and-grok)). In the background, it checks hourly while your limits are far from
+their thresholds and every 10 minutes when one gets close.
 
 ## Requirements
 
 - macOS 26 or later.
 - Xcode 26, or its command line tools.
 - Claude Code, signed in with your Claude subscription on this Mac.
+- To show Codex: the Codex CLI, signed in.
+- To show Grok: Cursor, signed in.
 
 ## Install
 
@@ -54,33 +61,38 @@ something outside limitgauge changed, most likely how Claude Code stores the ite
 
 ## Read your limits
 
-- Click the icon. The menu shows your plan, each limit with its percent and reset time, your
-  credits, and the week by surface.
+- Click the icon. The menu has a section for each provider that is on, headed by its name and
+  plan, with each weekly limit's percent and reset time.
+- Click a heading with a chevron to see the rest: for Claude, your credits and the week by
+  surface; for Codex, its windows shorter than a week. Each section stays open or closed until
+  you click it again or quit limitgauge.
 - limitgauge fetches new numbers when you open the menu, if the last fetch is more than two
   minutes old. **Refresh** fetches at once.
 - A red dot on the icon means a limit is past its warning threshold.
-- While no five-hour window is open, **Current session** shows 0% and no reset time.
-- If the session limit comes back in a shape limitgauge can't read, **Current session** shows a
-  dash and "Couldn't read this limit" until a fetch reads it.
+- To open and close the menu from any app, set a **Menu shortcut** in Settings.
 
 Between fetches, limitgauge checks in the background only to send warnings. The closer a limit
 is to its threshold, the sooner the next check: every 60, 30, or 10 minutes. After a failed
 fetch, the checks space out.
 [ADR-0002](docs/adr/0002-fetch-on-open-and-headroom-polling.md) has the full rules.
 
-## Set thresholds and the icon
+## Set thresholds, colors, and the icon
 
 <p align="center">
-	<img src="docs/images/settings.png" width="400" alt="limitgauge Settings: warning thresholds for the current session, this week, and Fable this week, the notification switch, the menu bar icon, the red dot switch, and Launch at login.">
-	<img src="docs/images/icon-styles.png" width="400" alt="The menu bar icon picker: Hourglass in circle, Hourglass, Drop in circle, Gauge, Bars, and Timer.">
+	<img src="docs/images/settings.png" width="400" alt="limitgauge Settings, Claude tab: the switch that shows Claude in the menu, warning thresholds for this week and Fable this week, and a bar color for each.">
+	<img src="docs/images/icon-styles.png" width="400" alt="limitgauge Settings, General tab, with the menu bar icon picker open: Hourglass in circle, Hourglass, Drop in circle, Gauge, Bars, and Timer.">
 </p>
 
-Choose **Settings…** from the menu to set:
+Choose **Settings…** from the menu. The **General** tab sets:
 
-- a warning threshold for each limit, in percent,
 - whether limitgauge sends notifications,
 - the menu bar icon, from six styles, and whether it shows the red dot,
+- a shortcut that opens and closes the menu from any app,
 - whether limitgauge opens at login.
+
+The **Claude**, **Codex**, and **Grok** tabs each set whether the provider shows in the menu,
+warning thresholds, in percent, and the color of each bar. A bar follows your system accent
+color until you pick another: click its color for presets, or type a hex code.
 
 ## Your token and the network
 
@@ -97,14 +109,26 @@ requests to two endpoints:
 | `/api/oauth/usage` | Your limits, credits, and the week by surface | On each fetch |
 | `/api/oauth/profile` | Your plan name | At most once a day |
 
-limitgauge makes no other network requests. It keeps the token in memory only and never writes
-it to disk or to the log. It never refreshes the token or changes the Keychain item. When the
-token expires, the menu tells you to run `claude` in a terminal, which signs you in again.
+limitgauge makes no other network requests, except Grok's, when Grok is on ([Codex and
+Grok](#codex-and-grok)). It keeps the token in memory only and never writes it to disk or to the
+log. It never refreshes the token or changes the Keychain item. When the token expires, the menu
+tells you to run `claude` in a terminal, which signs you in again.
 
 Neither endpoint is part of Anthropic's documented API. Anthropic can change or remove them
 without notice. Depending on the change, limitgauge then shows an error instead of numbers, or
 a row goes missing from the menu with no error. See
 [ADR-0001](docs/adr/0001-usage-endpoint-with-claude-code-token.md).
+
+## Codex and Grok
+
+With Codex on, limitgauge starts the Codex CLI's app server (`codex app-server`) and asks it
+for your rate limits. Codex uses its own sign-in and makes its own requests; limitgauge never
+reads Codex's credentials.
+
+With Grok on, limitgauge reads the access token Cursor keeps in its settings database, without
+changing it, and sends it to Cursor's usage endpoint at `api2.cursor.sh`. It never refreshes
+the token. When Cursor's sign-in expires, the menu asks you to open Cursor. Like the Claude
+endpoints, Cursor's is undocumented and can change without notice.
 
 ## What limitgauge stores
 

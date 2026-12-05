@@ -125,16 +125,28 @@ The icon is a user choice: `hourglass.circle` (default), `hourglass`, `drop.circ
 
 ### Dropdown
 
-An `NSMenu` whose rows are custom views, in the order of the claude.ai Usage page:
+An `NSMenu` whose rows are custom views. Each provider that is on gets a section, Claude
+first, then Codex and Grok, with separators between them:
 
-1. Plan name.
-2. This week: progress bar, percent, "Resets in 2d 14h (Sun 6:00 PM)".
-3. Model week: same, titled with the model's display name from the response.
-4. Cloud session credits: remaining of limit, expiry.
-5. Usage credits: used and balance.
-6. Limit resets: the grants, or "No resets right now".
-7. Weekly breakdown: percent per surface.
-8. Footer: "Updated 12 s ago", Refresh, Settings, Quit.
+1. A heading: the provider's name and plan. When the section has more than its weekly
+   limits, a chevron at the end of the row opens and closes it. Each section opens on its
+   own, stays as it was across menu closes while the app runs, and starts closed.
+2. The weekly limits: progress bar, percent, "Resets in 2d 14h (Sun 6:00 PM)"; a reset seven
+   or more days out shows its date in place of the weekday. Claude has This week and the
+   model week, titled with the model's display name from the response. A Codex window
+   shorter than a week shows only while the section is open.
+3. While the section is open, the rest, for Claude in the order of the claude.ai Usage page:
+   cloud session credits (remaining of limit, expiry), usage credits (used and balance),
+   limit resets (the grants, or "No resets right now"), and the weekly breakdown (percent
+   per surface).
+
+Each bar has a colour, the system accent by default, set per bar in Settings; a bar past
+its threshold is red.
+
+The footer is shared: one "Updated 12 s ago" line giving the oldest update among the
+providers that are on ("Updating…" during a fetch, "No data yet" before the first), Refresh,
+Settings, Quit. With every provider off, the menu says "No provider is on. Turn one on in
+Settings." A shortcut chosen in Settings opens and closes the menu from any app.
 
 A row whose field is missing from the response is hidden, not shown empty, with these
 exceptions:
@@ -207,8 +219,18 @@ Notifications pane of System Settings.
 
 ### Settings
 
-A small window: thresholds, notifications on or off, icon, warning dot on or off, launch at
-login through `SMAppService`. Stored in `UserDefaults` alongside the last snapshot.
+A window in four tabs, stored in `UserDefaults` alongside the last snapshot:
+
+- General: notifications on or off, the menu bar icon, the warning dot on or off, the menu
+  shortcut, launch at login through `SMAppService`.
+- Claude: a switch to show it in the menu (on by default), the two weekly thresholds, and a
+  bar colour for each of the two limits.
+- Codex and Grok: a switch (off by default), one threshold, and one bar colour.
+
+A bar colour shows its colour over its hex code, which can be typed. Clicking the colour
+opens a popover of preset colours, the accent first, with the code and "Other Colors…" for
+the system Colors panel. While the accent is chosen, the default, the bar follows the system
+accent colour.
 
 ### Verification
 
