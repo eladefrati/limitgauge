@@ -5,14 +5,17 @@ import ServiceManagement
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private let notifier: Notifier
+    private let shortcut: GlobalShortcut
     private let scopedLimitName: () -> String?
     private let onChange: () -> Void
     private var window: NSWindow?
-    private var grid: NSGridView?
+    private var generalRows: NSGridView?
+    private var general: NSViewController?
+    private var tabs: NSTabViewController?
+    /// The General tab's height around its grid: the margins and the version line.
+    private var generalChrome: CGFloat = 0
+    private var recorder: ShortcutRecorder?
 
-    private let scopedLabel = NSTextField(labelWithString: "Model this week")
-    private let weekField = NSTextField()
-    private let scopedField = NSTextField()
     private let notifications = NSButton(checkboxWithTitle: "Notify when a limit passes its threshold", target: nil, action: nil)
     private let permissionNote = NSTextField(wrappingLabelWithString: "")
     private let openSystemSettings = NSButton(title: "Open Notification Settings", target: nil, action: nil)
@@ -20,8 +23,26 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let dot = NSButton(checkboxWithTitle: "Show a red dot on the icon past a threshold", target: nil, action: nil)
     private let launch = NSButton(checkboxWithTitle: "Launch at login", target: nil, action: nil)
 
-    init(notifier: Notifier, scopedLimitName: @escaping () -> String?, onChange: @escaping () -> Void) {
+    private let showClaude = NSButton(checkboxWithTitle: "Show Claude in the menu", target: nil, action: nil)
+    private let weekField = NSTextField()
+    private let scopedLabel = NSTextField(labelWithString: "Model this week")
+    private let scopedField = NSTextField()
+    private let scopedColorLabel = NSTextField(labelWithString: "Model this week")
+    private var weekColor: ColorSwatch?
+    private var scopedColor: ColorSwatch?
+
+    private let showCodex = NSButton(checkboxWithTitle: "Show Codex in the menu", target: nil, action: nil)
+    private let codexField = NSTextField()
+    private var codexColor: ColorSwatch?
+
+    private let showGrok = NSButton(checkboxWithTitle: "Show Grok in the menu", target: nil, action: nil)
+    private let grokField = NSTextField()
+    private var grokColor: ColorSwatch?
+
+    init(notifier: Notifier, shortcut: GlobalShortcut, scopedLimitName: @escaping () -> String?,
+         onChange: @escaping () -> Void) {
         self.notifier = notifier
+        self.shortcut = shortcut
         self.scopedLimitName = scopedLimitName
         self.onChange = onChange
         super.init()
@@ -32,15 +53,86 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         load()
         window?.center()
         window?.makeKeyAndOrderFront(nil)
+        // Opened from the status menu, this agent app may be refused the cooperative activation
+        // and its window would land behind the front app; ordering it front regardless keeps it
+        // visible either way.
+        window?.orderFrontRegardless()
         NSApp.activate()
     }
 
     private func makeWindow() -> NSWindow {
+        let tabs = NSTabViewController()
+        tabs.tabStyle = .toolbar
+        self.tabs = tabs
+        let rows = generalGrid()
+        let general = tab(rows, label: "General", image: TabIcons.general)
+        self.general = general.viewController
+        generalChrome = (general.viewController?.preferredContentSize.height ?? 0) - rows.fittingSize.height
+        tabs.addTabViewItem(general)
+        tabs.addTabViewItem(tab(claudeGrid(), label: "Claude", image: TabIcons.claude))
+        tabs.addTabViewItem(tab(providerGrid(name: "Codex", show: showCodex, field: codexField,
+                                             bar: .codex, picker: &codexColor),
+                                label: "Codex", image: TabIcons.codex))
+        tabs.addTabViewItem(tab(providerGrid(name: "Grok", show: showGrok, field: grokField,
+                                             bar: .grok, picker: &grokColor),
+                                label: "Grok", image: TabIcons.grok))
+
+        let w = NSWindow(contentViewController: tabs)
+        w.styleMask = [.titled, .closable]
+        w.isReleasedWhenClosed = false
+        w.delegate = self
+        return w
+    }
+
+    /// A tab whose view is `grid` above the version line, sized to fit.
+    private func tab(_ grid: NSGridView, label: String, image: NSImage?) -> NSTabViewItem {
+        grid.rowSpacing = 8
+        grid.columnSpacing = 12
+        grid.column(at: 0).xPlacement = .trailing
+        grid.column(at: 0).width = 150
+        grid.yPlacement = .center
+        for index in 0..<grid.numberOfRows where grid.row(at: index).numberOfCells == 2
+            && grid.cell(atColumnIndex: 0, rowIndex: index).contentView == nil
+            && grid.cell(atColumnIndex: 1, rowIndex: index).contentView == nil {
+            grid.row(at: index).height = 4
+        }
+
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let commit = Bundle.main.object(forInfoDictionaryKey: VersionLabel.commitKey) as? String
+        let version = NSTextField(labelWithString: VersionLabel.text(version: shortVersion, commit: commit))
+        version.font = .systemFont(ofSize: 11)
+        version.textColor = .tertiaryLabelColor
+        version.alignment = .right
+
+        let content = NSView()
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        version.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(grid)
+        content.addSubview(version)
+        NSLayoutConstraint.activate([
+            content.widthAnchor.constraint(equalToConstant: 540),
+            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            grid.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -20),
+            version.topAnchor.constraint(equalTo: grid.bottomAnchor, constant: 16),
+            version.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            version.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
+        ])
+        let controller = NSViewController()
+        controller.view = content
+        // The tab controller passes the selected tab's title on to the window.
+        controller.title = label
+        controller.preferredContentSize = content.fittingSize
+        let item = NSTabViewItem(viewController: controller)
+        item.label = label
+        item.image = image
+        return item
+    }
+
+    private func generalGrid() -> NSGridView {
+        let recorder = ShortcutRecorder(shortcut: shortcut) { [weak self] in self?.fitGeneral() }
+        self.recorder = recorder
         let grid = NSGridView(views: [
-            [label("Warning thresholds"), NSGridCell.emptyContentView],
-            [label("This week", secondary: true), percentRow(weekField)],
-            [scopedLabel, percentRow(scopedField)],
-            [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
             [label("Notifications"), notifications],
             [NSGridCell.emptyContentView, permissionNote],
             [NSGridCell.emptyContentView, openSystemSettings],
@@ -48,22 +140,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             [label("Menu bar"), iconPopup],
             [NSGridCell.emptyContentView, dot],
             [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+            [label("Menu shortcut"), recorder],
+            [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
             [label("General"), launch],
         ])
-        grid.rowSpacing = 8
-        grid.columnSpacing = 12
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 0).width = 150
-        grid.row(at: 3).height = 4
-        grid.row(at: 7).height = 4
-        grid.row(at: 10).height = 4
-        scopedLabel.font = .systemFont(ofSize: 13)
-        self.grid = grid
+        generalRows = grid
 
-        for field in [weekField, scopedField] {
-            field.target = self
-            field.action = #selector(thresholdChanged)
-        }
         notifications.target = self
         notifications.action = #selector(notificationsChanged)
         openSystemSettings.target = self
@@ -83,35 +165,59 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         dot.action = #selector(dotChanged)
         launch.target = self
         launch.action = #selector(launchChanged)
+        return grid
+    }
 
-        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        let commit = Bundle.main.object(forInfoDictionaryKey: VersionLabel.commitKey) as? String
-        let version = NSTextField(labelWithString: VersionLabel.text(version: shortVersion, commit: commit))
-        version.font = .systemFont(ofSize: 11)
-        version.textColor = .tertiaryLabelColor
-        version.alignment = .right
-
-        let content = NSView()
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        version.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(grid)
-        content.addSubview(version)
-        NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
-            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            version.topAnchor.constraint(equalTo: grid.bottomAnchor, constant: 16),
-            version.trailingAnchor.constraint(equalTo: grid.trailingAnchor),
-            version.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
+    private func claudeGrid() -> NSGridView {
+        let week = ColorSwatch(name: "This week", color: Settings.barColor(.week)) { [weak self] color in
+            Settings.setBarColor(color, for: .week)
+            self?.onChange()
+        }
+        let scoped = ColorSwatch(name: "Model this week", color: Settings.barColor(.scopedWeek)) { [weak self] color in
+            Settings.setBarColor(color, for: .scopedWeek)
+            self?.onChange()
+        }
+        weekColor = week
+        scopedColor = scoped
+        for l in [scopedLabel, scopedColorLabel] { l.font = .systemFont(ofSize: 13) }
+        for field in [weekField, scopedField] {
+            field.target = self
+            field.action = #selector(claudeThresholdChanged)
+        }
+        showClaude.target = self
+        showClaude.action = #selector(providersChanged)
+        return NSGridView(views: [
+            [label("Claude"), showClaude],
+            [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+            [label("Warning thresholds"), NSGridCell.emptyContentView],
+            [label("This week", secondary: true), percentRow(weekField)],
+            [scopedLabel, percentRow(scopedField)],
+            [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+            [label("Bar colors"), NSGridCell.emptyContentView],
+            [label("This week", secondary: true), week],
+            [scopedColorLabel, scoped],
         ])
+    }
 
-        let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        w.title = "limitgauge Settings"
-        w.contentView = content
-        w.isReleasedWhenClosed = false
-        w.delegate = self
-        w.setContentSize(content.fittingSize)
-        return w
+    /// The Codex and Grok tabs: a switch, one threshold and one bar colour.
+    private func providerGrid(name: String, show: NSButton, field: NSTextField, bar: Settings.Bar,
+                              picker: inout ColorSwatch?) -> NSGridView {
+        let colors = ColorSwatch(name: name, color: Settings.barColor(bar)) { [weak self] color in
+            Settings.setBarColor(color, for: bar)
+            self?.onChange()
+        }
+        picker = colors
+        show.target = self
+        show.action = #selector(providersChanged)
+        field.target = self
+        field.action = #selector(providerThresholdChanged)
+        return NSGridView(views: [
+            [label(name), show],
+            [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+            [label("Warning threshold"), percentRow(field)],
+            [NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+            [label("Bar color"), colors],
+        ])
     }
 
     private func label(_ text: String, secondary: Bool = false) -> NSTextField {
@@ -138,13 +244,26 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     private func load() {
         let t = Settings.thresholds
-        scopedLabel.stringValue = scopedLimitName().map { "\($0) this week" } ?? "Model this week"
+        let scoped = scopedLimitName().map { "\($0) this week" } ?? "Model this week"
+        scopedLabel.stringValue = scoped
+        scopedColorLabel.stringValue = scoped
+        scopedColor?.name = scoped
         weekField.integerValue = t.weeklyAll
         scopedField.integerValue = t.weeklyScoped
+        codexField.integerValue = Settings.codexThreshold
+        grokField.integerValue = Settings.grokThreshold
+        showClaude.state = Settings.claudeEnabled ? .on : .off
+        showCodex.state = Settings.codexEnabled ? .on : .off
+        showGrok.state = Settings.grokEnabled ? .on : .off
+        weekColor?.color = Settings.barColor(.week)
+        scopedColor?.color = Settings.barColor(.scopedWeek)
+        codexColor?.color = Settings.barColor(.codex)
+        grokColor?.color = Settings.barColor(.grok)
         notifications.state = Settings.notificationsEnabled ? .on : .off
         iconPopup.selectItem(at: Settings.Icon.allCases.firstIndex(of: Settings.icon) ?? 0)
         dot.state = Settings.showsWarningDot ? .on : .off
         launch.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        recorder?.load()
         refreshPermissionNote()
     }
 
@@ -161,18 +280,50 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                         : "macOS asks for permission when you turn notifications on.")
                     : "")
             // Hide the rows, not just the views, so the grid gives their space back.
-            grid?.cell(for: permissionNote)?.row?.isHidden = permissionNote.stringValue.isEmpty
-            grid?.cell(for: openSystemSettings)?.row?.isHidden = !denied
-            window?.setContentSize(window?.contentView?.fittingSize ?? .zero)
+            generalRows?.cell(for: permissionNote)?.row?.isHidden = permissionNote.stringValue.isEmpty
+            generalRows?.cell(for: openSystemSettings)?.row?.isHidden = !denied
+            fitGeneral()
         }
     }
 
-    @objc private func thresholdChanged() {
+    /// The General tab changes height when the permission rows show or hide. The tab
+    /// controller sizes the window only when the tab is selected, so an open General tab is
+    /// resized here, keeping the window's top edge in place.
+    private func fitGeneral() {
+        // Measured from the grid: the tab view pins the tab's own view to its current height.
+        guard let general, let generalRows else { return }
+        let size = NSSize(width: general.preferredContentSize.width,
+                          height: generalRows.fittingSize.height + generalChrome)
+        general.preferredContentSize = size
+        guard let window, let content = window.contentView, tabs?.selectedTabViewItemIndex == 0 else { return }
+        let delta = size.height - content.frame.height
+        guard delta != 0 else { return }
+        var frame = window.frame
+        frame.origin.y -= delta
+        frame.size.height += delta
+        window.setFrame(frame, display: true)
+    }
+
+    @objc private func claudeThresholdChanged() {
         Settings.thresholds = WarningThresholds(
             weeklyAll: clamp(weekField.integerValue),
             weeklyScoped: clamp(scopedField.integerValue)
         )
         load()
+        onChange()
+    }
+
+    @objc private func providerThresholdChanged() {
+        Settings.codexThreshold = clamp(codexField.integerValue)
+        Settings.grokThreshold = clamp(grokField.integerValue)
+        load()
+        onChange()
+    }
+
+    @objc private func providersChanged() {
+        Settings.claudeEnabled = showClaude.state == .on
+        Settings.codexEnabled = showCodex.state == .on
+        Settings.grokEnabled = showGrok.state == .on
         onChange()
     }
 
@@ -222,5 +373,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         // Commit a threshold that was typed but not confirmed with Return or Tab.
         window?.makeFirstResponder(nil)
+        recorder?.cancelRecording()
+        // A pick made after the window closes must not change a bar.
+        for swatch in [weekColor, scopedColor, codexColor, grokColor] { swatch?.closePopover() }
+        NSColorPanel.shared.setTarget(nil)
+        NSColorPanel.shared.close()
     }
 }

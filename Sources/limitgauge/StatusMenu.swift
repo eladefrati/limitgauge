@@ -13,6 +13,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private var wakeObserver: NSObjectProtocol?
     /// Sections the user opened. Kept across menu closes while the app runs; empty at launch.
     private var expanded: Set<Provider.ID> = []
+    /// Called as the menu opens and closes, so the menu shortcut can step aside while it is open.
+    var onTrackingChange: ((Bool) -> Void)?
 
     // The footer is built once and kept. Removing and re-adding standard items while the
     // menu is open leaves AppKit's layout stale: a blank row under Quit, and Settings
@@ -20,6 +22,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let footerSeparator = NSMenuItem.separator()
     private let updatedItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let refreshItem = NSMenuItem()
+    // An invisible last row whose key equivalent is the menu shortcut, so pressing it while the
+    // menu is open closes the menu the way any key equivalent does.
+    private let shortcutCloseItem = NSMenuItem()
 
     init(providers: [Provider], openSettings: @escaping () -> Void) {
         self.providers = providers
@@ -50,6 +55,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         updateIconAndOpenRows()
     }
 
+    func toggleMenu() {
+        if isOpen { menu.cancelTracking() } else { item.button?.performClick(nil) }
+    }
+
     func updateIconAndOpenRows() {
         updateIcon()
         if isOpen { rebuild() }
@@ -57,6 +66,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         isOpen = true
+        onTrackingChange?(true)
+        let shortcut = Settings.menuShortcut
+        shortcutCloseItem.keyEquivalent = shortcut?.menuKeyEquivalent ?? ""
+        shortcutCloseItem.keyEquivalentModifierMask = shortcut?.menuModifiers ?? []
         rebuild()
         // Cached rows are already on screen; a stale snapshot refreshes behind them (ADR-0002).
         for provider in enabled { provider.service.refresh(.menuOpen) }
@@ -66,6 +79,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     func menuDidClose(_ menu: NSMenu) {
         isOpen = false
+        onTrackingChange?(false)
     }
 
     private func addFooter() {
@@ -75,7 +89,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         // Not terminate(_:) directly: macOS 26 gives items with that action an icon of its own.
         let quit = NSMenuItem(title: "Quit limitgauge", action: #selector(self.quit), keyEquivalent: "q")
         quit.target = self
-        [footerSeparator, updatedItem, refreshItem, .separator(), settings, quit].forEach(menu.addItem)
+        shortcutCloseItem.target = self
+        shortcutCloseItem.action = #selector(closeFromShortcut)
+        shortcutCloseItem.view = NSView(frame: .zero)
+        [footerSeparator, updatedItem, refreshItem, .separator(), settings, quit, shortcutCloseItem].forEach(menu.addItem)
     }
 
     private func rebuild() {
@@ -152,7 +169,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             return items
         }
         for limit in weekly + (isOpen ? others : []) {
-            items.append(MenuRows.limit(limit, state: thresholds.state(of: limit, at: now), now: now))
+            items.append(MenuRows.limit(limit, state: thresholds.state(of: limit, at: now), now: now,
+                                        color: provider.barColor(limit)))
         }
         if isOpen {
             for group in extras {
@@ -208,6 +226,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func showSettings() {
         openSettings()
     }
+
+    /// The menu has already closed itself by the time this runs.
+    @objc private func closeFromShortcut() {}
 
     @objc private func quit() {
         NSApp.terminate(nil)

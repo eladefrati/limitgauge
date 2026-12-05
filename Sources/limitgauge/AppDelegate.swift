@@ -7,6 +7,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pollers: [Provider.ID: Poller] = [:]
     private var statusMenu: StatusMenu!
     private var settingsWindow: SettingsWindow!
+    private var shortcut: GlobalShortcut!
+    /// Providers that were on at the last check, so turning one on fetches it at once.
+    private var enabledProviders: Set<Provider.ID> = []
     private let notifier = Notifier()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -39,29 +42,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         providers = [
             Provider(id: .claude, name: "Claude", service: claude,
-                     thresholds: { Settings.thresholds }, isEnabled: { Settings.claudeEnabled }),
+                     thresholds: { Settings.thresholds }, isEnabled: { Settings.claudeEnabled },
+                     barColor: { Settings.barColor($0.kind == .weeklyScoped ? .scopedWeek : .week) ?? .controlAccentColor }),
             Provider(id: .codex, name: "Codex", service: codex,
-                     thresholds: { Settings.codexThresholds }, isEnabled: { Settings.codexEnabled }),
+                     thresholds: { Settings.codexThresholds }, isEnabled: { Settings.codexEnabled },
+                     barColor: { _ in Settings.barColor(.codex) ?? .controlAccentColor }),
             Provider(id: .grok, name: "Grok", service: grok,
-                     thresholds: { Settings.grokThresholds }, isEnabled: { Settings.grokEnabled }),
+                     thresholds: { Settings.grokThresholds }, isEnabled: { Settings.grokEnabled },
+                     barColor: { _ in Settings.barColor(.grok) ?? .controlAccentColor }),
         ]
 
+        shortcut = GlobalShortcut { [weak self] in self?.statusMenu?.toggleMenu() }
+        shortcut.apply(Settings.menuShortcut)
         settingsWindow = SettingsWindow(
             notifier: notifier,
+            shortcut: shortcut,
             scopedLimitName: { claude.snapshot?.limit(.weeklyScoped)?.scopeName },
-            onChange: { [weak self] in self?.reevaluateWarnings() }
+            onChange: { [weak self] in self?.settingsChanged() }
         )
         statusMenu = StatusMenu(providers: providers) { [weak self] in self?.settingsWindow.show() }
+        statusMenu.onTrackingChange = { [weak self] tracking in self?.shortcut.setMenuTracking(tracking) }
 
         for provider in providers {
             let service = provider.service
             pollers[provider.id] = Poller { service.refresh(.poll) }
             service.onChange = { [weak self] in self?.serviceChanged(provider) }
-            if provider.isEnabled() { service.refresh(.launch) }
+            if provider.isEnabled() {
+                enabledProviders.insert(provider.id)
+                service.refresh(.launch)
+            }
         }
         Task {
             if await notifier.requestAuthorizationIfEnabled() { reevaluateWarnings() }
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        shortcut.stop()
+    }
+
+    private func settingsChanged() {
+        for provider in providers {
+            let on = provider.isEnabled()
+            let wasOn = enabledProviders.contains(provider.id)
+            if on == wasOn { continue }
+            if on {
+                enabledProviders.insert(provider.id)
+                provider.service.refresh(.launch)
+            } else {
+                enabledProviders.remove(provider.id)
+            }
+            serviceChanged(provider)
+        }
+        statusMenu.updateIconAndOpenRows()
+        reevaluateWarnings()
     }
 
     private func serviceChanged(_ provider: Provider) {

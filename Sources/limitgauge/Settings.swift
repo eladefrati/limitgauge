@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import LimitGaugeCore
 
 /// User settings in UserDefaults. Keys are chosen so that the default is the zero value.
@@ -23,6 +23,24 @@ enum Settings {
         }
     }
 
+    /// Each bar that has a colour of its own.
+    enum Bar: String {
+        case week, scopedWeek, codex, grok
+    }
+
+    /// A bar's chosen colour, or nil for the accent colour, the default.
+    static func barColor(_ bar: Bar) -> NSColor? {
+        UserDefaults.standard.string(forKey: bar.rawValue + "Color").flatMap(NSColor.init(hex:))
+    }
+
+    static func setBarColor(_ color: NSColor?, for bar: Bar) {
+        if let hex = color?.hex {
+            UserDefaults.standard.set(hex, forKey: bar.rawValue + "Color")
+        } else {
+            UserDefaults.standard.removeObject(forKey: bar.rawValue + "Color")
+        }
+    }
+
     private static let iconKey = "icon"
     private static let hideWarningDotKey = "hideWarningDot"
     private static let notificationsDisabledKey = "notificationsDisabled"
@@ -32,6 +50,7 @@ enum Settings {
     private static let grokEnabledKey = "grokEnabled"
     private static let codexThresholdKey = "codexThreshold"
     private static let grokThresholdKey = "grokThreshold"
+    private static let menuShortcutKey = "menuShortcut"
     private static let defaultProviderThreshold = 80
 
     static var claudeEnabled: Bool {
@@ -52,17 +71,38 @@ enum Settings {
     }
 
     /// One threshold for every Codex window.
+    static var codexThreshold: Int {
+        get { UserDefaults.standard.object(forKey: codexThresholdKey) as? Int ?? defaultProviderThreshold }
+        set { UserDefaults.standard.set(newValue, forKey: codexThresholdKey) }
+    }
+
+    static var grokThreshold: Int {
+        get { UserDefaults.standard.object(forKey: grokThresholdKey) as? Int ?? defaultProviderThreshold }
+        set { UserDefaults.standard.set(newValue, forKey: grokThresholdKey) }
+    }
+
     static var codexThresholds: WarningThresholds {
-        providerThresholds(UserDefaults.standard.object(forKey: codexThresholdKey) as? Int)
+        WarningThresholds(weeklyAll: codexThreshold, weeklyScoped: codexThreshold)
     }
 
     static var grokThresholds: WarningThresholds {
-        providerThresholds(UserDefaults.standard.object(forKey: grokThresholdKey) as? Int)
+        WarningThresholds(weeklyAll: grokThreshold, weeklyScoped: grokThreshold)
     }
 
-    private static func providerThresholds(_ stored: Int?) -> WarningThresholds {
-        let value = stored ?? defaultProviderThreshold
-        return WarningThresholds(weeklyAll: value, weeklyScoped: value)
+    /// The chord that opens and closes the menu from any app; none by default.
+    static var menuShortcut: KeyboardShortcut? {
+        get {
+            UserDefaults.standard.data(forKey: menuShortcutKey).flatMap {
+                try? JSONDecoder().decode(KeyboardShortcut.self, from: $0)
+            }
+        }
+        set {
+            if let newValue {
+                UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: menuShortcutKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: menuShortcutKey)
+            }
+        }
     }
 
     static var icon: Icon {
@@ -87,5 +127,20 @@ enum Settings {
             return t
         }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: thresholdsKey) }
+    }
+}
+
+extension NSColor {
+    /// "#RRGGBB" in sRGB, or nil for a colour that has no sRGB form.
+    var hex: String? {
+        guard let c = usingColorSpace(.sRGB) else { return nil }
+        let v = [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", v[0], v[1], v[2])
+    }
+
+    convenience init?(hex: String) {
+        guard hex.count == 7, hex.first == "#", let v = Int(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(srgbRed: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+                  blue: CGFloat(v & 0xFF) / 255, alpha: 1)
     }
 }

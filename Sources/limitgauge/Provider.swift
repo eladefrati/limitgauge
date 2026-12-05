@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import LimitGaugeCore
 
 /// A usage source with a section of its own in the menu.
@@ -13,4 +13,5 @@ struct Provider {
     let service: UsageService
     let thresholds: @MainActor () -> WarningThresholds
     let isEnabled: @MainActor () -> Bool
+    let barColor: @MainActor (RateLimit) -> NSColor
 }
