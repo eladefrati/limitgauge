@@ -98,7 +98,7 @@ enum MenuRows {
         let heading = label("This week\u{2019}s usage by product", font: .systemFont(ofSize: 11, weight: .medium))
         heading.textColor = .secondaryLabelColor
         var views: [NSView] = [heading]
-        for row in rows where row.percent > 0 {
+        for row in rows {
             let name = label(row.name, font: .systemFont(ofSize: 12))
             let pct = label("\(row.percent)%", font: .monospacedDigitSystemFont(ofSize: 12, weight: .regular))
             pct.textColor = .secondaryLabelColor
