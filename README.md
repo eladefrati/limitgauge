@@ -2,7 +2,7 @@
 
 <p align="center">
 	<img src="docs/images/menu-collapsed.png" width="324" align="top" alt="The limitgauge menu as it opens: the Claude heading with its plan and a chevron, this week and Fable this week with reset times, then the Updated line, Refresh, Settings, and Quit.">
-	<img src="docs/images/menu.png" width="324" align="top" alt="The limitgauge menu: a Claude section, opened, with its plan, this week and Fable this week with reset times, usage credits, and the week by surface, then the Updated line, Refresh, Settings, and Quit.">
+	<img src="docs/images/menu.png" width="324" align="top" alt="The limitgauge menu: a Claude section, opened, with its plan, this week and Fable this week with reset times, usage credits, and the week's usage by product, then the Updated line, Refresh, Settings, and Quit.">
 </p>
 
 limitgauge shows your Claude plan's usage limits in the macOS menu bar. Click the icon to see
@@ -63,9 +63,9 @@ something outside limitgauge changed, most likely how Claude Code stores the ite
 
 - Click the icon. The menu has a section for each provider that is on, headed by its name and
   plan, with each weekly limit's percent and reset time.
-- Click a heading with a chevron to see the rest: for Claude, your credits and the week by
-  surface; for Codex, its windows shorter than a week. Each section stays open or closed until
-  you click it again or quit limitgauge.
+- Click a heading with a chevron to see the rest: for Claude, your credits and the week's usage
+  by product; for Codex, its windows shorter than a week. Each section stays open or closed
+  until you click it again or quit limitgauge.
 - limitgauge fetches new numbers when you open the menu, if the last fetch is more than two
   minutes old. **Refresh** fetches at once.
 - A red dot on the icon means a limit is past its warning threshold.
@@ -106,7 +106,7 @@ requests to two endpoints:
 
 | Endpoint | What limitgauge reads | How often |
 |---|---|---|
-| `/api/oauth/usage` | Your limits, credits, and the week by surface | On each fetch |
+| `/api/oauth/usage` | Your limits, credits, and the week's usage by product | On each fetch |
 | `/api/oauth/profile` | Your plan name | At most once a day |
 
 limitgauge makes no other network requests, except Grok's, when Grok is on ([Codex and

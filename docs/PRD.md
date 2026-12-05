@@ -8,7 +8,7 @@ decisions behind it.
 limitgauge is a macOS menu bar app that shows the usage limits of a Claude subscription:
 the same numbers as the Usage page in claude.ai settings, one click away. It shows the plan,
 the weekly limit, the model-scoped weekly limit, when each resets, cloud session credits,
-usage credits, and how the week's usage splits across surfaces.
+usage credits, and the week's usage by product.
 
 It reads the data from the account usage endpoint that Claude Code uses, authenticated
 with the token Claude Code keeps in the login Keychain. It never writes credentials, never
@@ -137,8 +137,8 @@ first, then Codex and Grok, with separators between them:
    shorter than a week shows only while the section is open.
 3. While the section is open, the rest, for Claude in the order of the claude.ai Usage page:
    cloud session credits (remaining of limit, expiry), usage credits (used and balance),
-   limit resets (the grants, or "No resets right now"), and the weekly breakdown (percent
-   per surface).
+   limit resets (the grants, or "No resets right now"), and the week's usage by product
+   (percent per product).
 
 Each bar has a colour, the system accent by default, set per bar in Settings; a bar past
 its threshold is red.

@@ -191,7 +191,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         CodexUsageReader.windowMinutes(of: limit.kind).map { $0 >= 7 * 24 * 60 } ?? true
     }
 
-    /// The rows below the limits, in groups between separators: credits, then the week by surface.
+    /// The rows below the limits, in groups between separators: credits, then the week's usage by product.
     private func extraGroups(_ snapshot: UsageSnapshot) -> [[NSMenuItem]] {
         var groups: [[NSMenuItem]] = []
         var credits: [NSMenuItem] = []

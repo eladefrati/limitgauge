@@ -95,7 +95,7 @@ enum MenuRows {
     }
 
     static func breakdown(_ rows: [BreakdownRow]) -> NSMenuItem {
-        let heading = label("This week by surface", font: .systemFont(ofSize: 11, weight: .medium))
+        let heading = label("This week\u{2019}s usage by product", font: .systemFont(ofSize: 11, weight: .medium))
         heading.textColor = .secondaryLabelColor
         var views: [NSView] = [heading]
         for row in rows where row.percent > 0 {
